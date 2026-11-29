@@ -39,7 +39,7 @@ function AlbumTile({ album, locale, span }: { album: GalleryAlbum; locale: "ko" 
             src={coverSrc}
             alt={title}
             fill
-            unoptimized={coverSrc.startsWith("/gallery/") || coverSrc.startsWith("/uploads/")}
+            unoptimized={coverSrc.startsWith("http") && !coverSrc.startsWith("https://images.unsplash.com/")}
             className="object-cover transition-transform duration-700 group-hover:scale-105"
             sizes="(max-width:768px) 100vw, 50vw"
             onError={() => setCoverFailed(true)}

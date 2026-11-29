@@ -1,29 +1,23 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getBusinesses } from "@/lib/data";
+import { businessForViewer } from "@/lib/business-visibility";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const category = searchParams.get("category");
-  const region = searchParams.get("region");
-  const q = searchParams.get("q");
-
-  const businesses = await prisma.business.findMany({
-    where: {
-      ...(category ? { category } : {}),
-      ...(region ? { region } : {}),
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q } },
-              { address: { contains: q } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: { name: "asc" },
+  const businesses = await getBusinesses({
+    category: searchParams.get("category") ?? undefined,
+    region: searchParams.get("region") ?? undefined,
+    q: searchParams.get("q") ?? undefined,
   });
 
-  return NextResponse.json(businesses);
+  return NextResponse.json(businesses.map((business) => {
+    const { id, name, nameEn, category, products, region, address, phone,
+      website, parentCompany, ceoName, ceoTitle, contactName, contactTitle,
+      contactPhone, contactEmail, mapsUrl, lat, lng, description } = businessForViewer(business);
+    return { id, name, nameEn, category, products, region, address, phone,
+      website, parentCompany, ceoName, ceoTitle, contactName, contactTitle,
+      contactPhone, contactEmail, mapsUrl, lat, lng, description };
+  }));
 }
 
 export async function POST() {

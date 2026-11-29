@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Check, Download, Link2, Share2 } from "lucide-react";
+
+const subscribe = () => () => {};
 
 function currentUrl(path: string) {
   return new URL(path, window.location.origin).toString();
@@ -29,11 +31,11 @@ export function ShareBar({
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [canNativeShare, setCanNativeShare] = useState(false);
-
-  useEffect(() => {
-    setCanNativeShare(typeof navigator.share === "function");
-  }, []);
+  const canNativeShare = useSyncExternalStore(
+    subscribe,
+    () => typeof navigator.share === "function",
+    () => false,
+  );
 
   async function copyLink() {
     await navigator.clipboard.writeText(currentUrl(path));

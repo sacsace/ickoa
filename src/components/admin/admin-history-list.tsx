@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminBackLink, AdminEmptyRow } from "@/components/admin/admin-board-ui";
@@ -68,9 +68,11 @@ function OrderControls({
 }) {
   const [value, setValue] = useState(String(item.order));
 
-  useEffect(() => {
+  const [savedOrder, setSavedOrder] = useState(item.order);
+  if (item.order !== savedOrder) {
+    setSavedOrder(item.order);
     setValue(String(item.order));
-  }, [item.order]);
+  }
 
   function commit() {
     const next = Number.parseInt(value, 10);

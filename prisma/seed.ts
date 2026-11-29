@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { galleryAlbums } from "../src/data/gallery";
@@ -179,6 +180,13 @@ async function main() {
 
   const existingBiz = await prisma.business.count();
   if (existingBiz === 0) {
+    await prisma.businessCategory.createMany({
+      data: [...new Set(businesses.map(({ category }) => category))].map((name) => ({
+        name,
+        slug: `legacy-${createHash("md5").update(name).digest("hex")}`,
+      })),
+      skipDuplicates: true,
+    });
     await prisma.business.createMany({ data: businesses });
   }
 

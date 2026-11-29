@@ -34,7 +34,7 @@ type Tool = {
   icon: React.ComponentType<{ className?: string }>;
   command?: string;
   value?: string;
-  action?: () => void;
+  action?: "link" | "image";
 };
 
 const IMAGE_SIZE_PRESETS = [
@@ -291,12 +291,12 @@ export function ContentEditor({
     "sep",
     { label: "글머리", icon: List, command: "insertUnorderedList" },
     { label: "번호", icon: ListOrdered, command: "insertOrderedList" },
-    { label: "링크", icon: Link2, action: insertLink },
-    { label: "이미지", icon: ImageIcon, action: pickImage },
+    { label: "링크", icon: Link2, action: "link" },
+    { label: "이미지", icon: ImageIcon, action: "image" },
     "sep",
-    { label: "실행취소", icon: Undo2, command: "undo" },
-    { label: "다시실행", icon: Redo2, command: "redo" },
-    { label: "서식제거", icon: RemoveFormatting, command: "removeFormat" },
+    { label: "실행 취소", icon: Undo2, command: "undo" },
+    { label: "다시 실행", icon: Redo2, command: "redo" },
+    { label: "서식 제거", icon: RemoveFormatting, command: "removeFormat" },
   ];
 
   const editorChrome =
@@ -338,7 +338,8 @@ export function ContentEditor({
               onMouseDown={(e) => {
                 e.preventDefault();
                 if (disabled) return;
-                if (tool.action) tool.action();
+                if (tool.action === "link") insertLink();
+                else if (tool.action === "image") pickImage();
                 else if (tool.command) run(tool.command, tool.value);
               }}
             >

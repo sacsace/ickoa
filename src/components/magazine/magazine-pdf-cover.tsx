@@ -29,19 +29,13 @@ export function MagazinePdfCover({
   preferPdf = true,
 }: MagazinePdfCoverProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [renderedUrl, setRenderedUrl] = useState<string | null>(null);
+  const ready = preferPdf && Boolean(pdfUrl) && renderedUrl === pdfUrl;
 
   useEffect(() => {
-    if (!preferPdf || !pdfUrl) {
-      setReady(false);
-      setFailed(true);
-      return;
-    }
+    if (!preferPdf || !pdfUrl) return;
 
     let cancelled = false;
-    setReady(false);
-    setFailed(false);
 
     (async () => {
       try {
@@ -75,12 +69,9 @@ export function MagazinePdfCover({
         } as Parameters<typeof page.render>[0]);
         await renderTask.promise;
 
-        if (!cancelled) setReady(true);
+        if (!cancelled) setRenderedUrl(pdfUrl);
       } catch {
-        if (!cancelled) {
-          setFailed(true);
-          setReady(false);
-        }
+        if (!cancelled) setRenderedUrl(null);
       }
     })();
 
@@ -89,7 +80,7 @@ export function MagazinePdfCover({
     };
   }, [pdfUrl, preferPdf]);
 
-  const showFallback = !preferPdf || !pdfUrl || failed || !ready;
+  const showFallback = !ready;
 
   return (
     <div className={cn("relative h-full w-full overflow-hidden bg-muted", className)}>
@@ -104,6 +95,7 @@ export function MagazinePdfCover({
       ) : null}
       {preferPdf && pdfUrl ? (
         <canvas
+          key={pdfUrl}
           ref={canvasRef}
           aria-label={alt}
           className={cn(

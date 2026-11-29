@@ -1,6 +1,6 @@
 "use server";
 
-import crypto from "crypto";
+import { recordCapturedDonation, validPaymentSignature } from "@/lib/donation-payment";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -26,7 +26,7 @@ export async function createDonationOrder(data: {
   }
 
   const amountInr = Math.round(data.amountInr);
-  if (amountInr < MIN_INR || amountInr > MAX_INR) {
+  if (!Number.isFinite(amountInr) || amountInr < MIN_INR || amountInr > MAX_INR) {
     throw new Error(`후원 금액은 ₹${MIN_INR.toLocaleString()} ~ ₹${MAX_INR.toLocaleString()} 사이여야 합니다.`);
   }
 
@@ -89,33 +89,23 @@ export async function verifyDonationPayment(data: {
 
   const secret = process.env.RAZORPAY_KEY_SECRET!;
   const body = `${data.razorpayOrderId}|${data.razorpayPaymentId}`;
-  const expected = crypto.createHmac("sha256", secret).update(body).digest("hex");
-
-  if (expected !== data.razorpaySignature) {
+  if (!validPaymentSignature(body, data.razorpaySignature, secret)) {
     throw new Error("결제 검증에 실패했습니다.");
   }
 
-  const donation = await prisma.donation.findUnique({
-    where: { id: data.donationId },
-  });
-
-  if (!donation || donation.razorpayOrderId !== data.razorpayOrderId) {
-    throw new Error("후원 내역을 찾을 수 없습니다.");
+  const payment = await getRazorpayClient().payments.fetch(data.razorpayPaymentId);
+  if (payment.order_id !== data.razorpayOrderId || payment.status !== "captured") {
+    throw new Error("결제 승인 상태를 확인 중입니다.");
   }
 
-  if (donation.status === "paid") {
-    return { success: true, amountInr: donation.amount / 100 };
-  }
-
-  await prisma.donation.update({
-    where: { id: donation.id },
-    data: {
-      status: "paid",
-      razorpayPaymentId: data.razorpayPaymentId,
-    },
-  });
-
-  return { success: true, amountInr: donation.amount / 100 };
+  const amountInr = await recordCapturedDonation({
+    id: payment.id,
+    order_id: data.razorpayOrderId,
+    amount: Number(payment.amount),
+    currency: payment.currency,
+  }, data.donationId);
+  if (amountInr === null) throw new Error("후원 내역을 확인할 수 없습니다.");
+  return { success: true, amountInr };
 }
 
 function donEmailTrim(email: string) {

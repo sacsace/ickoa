@@ -1,11 +1,11 @@
+import { connection } from "next/server";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { AnalyticsTracker } from "@/components/analytics/tracker";
 
-/** Docker/Railway builds use a placeholder DATABASE_URL; skip static DB prerender. */
-export const dynamic = "force-dynamic";
 
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  await connection();
   return (
     <>
       <AnalyticsTracker />

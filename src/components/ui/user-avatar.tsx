@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 function initialOf(name?: string | null) {
@@ -20,23 +20,21 @@ export function UserAvatar({
   size?: "sm" | "lg";
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = src?.trim() || "";
-  const showImage = !!url && !failed;
+  const showImage = !!url && url !== failedUrl;
   const sizeClass = size === "lg" ? "h-20 w-20 text-2xl" : "h-7 w-7 text-[11px]";
 
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
 
   if (showImage) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        key={url}
         src={url}
         alt=""
         className={cn("shrink-0 rounded-full object-cover", sizeClass, className)}
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(url)}
       />
     );
   }

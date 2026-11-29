@@ -5,19 +5,19 @@ import { getNews } from "@/lib/data";
 import { createMetadata } from "@/lib/seo";
 
 export const metadata = createMetadata({
-  title: "남인도 실시간 뉴스",
+  title: "남인도 뉴스",
   description: "첸나이·남인도 경제, 산업, 정책, 비자 등 한인 교민을 위한 뉴스",
   path: "/news",
 });
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function NewsPage() {
   const news = await getNews();
 
   return (
     <>
-      <PageHeader title="남인도 실시간 뉴스" subtitle="경제 · 산업 · 정책 · 비자 정보" />
+      <PageHeader title="남인도 뉴스" subtitle="경제 · 산업 · 정책 · 비자 정보" />
       <div className="mx-auto max-w-7xl px-4 py-12 md:px-6 lg:px-8">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {news.map((item) => (

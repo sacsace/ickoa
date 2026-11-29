@@ -54,7 +54,7 @@ export function DonateForm({ razorpayConfigured }: DonateFormProps) {
   });
 
   const labels = {
-    presets: isKo ? "후원 금액 선택" : "Choose amount",
+    presets: isKo ? "후원 금액 선택" : "Choose an amount",
     custom: isKo ? "직접 입력 (₹)" : "Custom amount (₹)",
     name: isKo ? "이름" : "Name",
     email: isKo ? "이메일" : "Email",
@@ -64,10 +64,10 @@ export function DonateForm({ razorpayConfigured }: DonateFormProps) {
     successTitle: isKo ? "후원이 완료되었습니다!" : "Thank you for your donation!",
     successDesc: isKo
       ? "첸나이 한인회 활동에 소중한 후원을 보내주셔서 감사합니다."
-      : "Your support helps KAIC serve the Chennai Korean community.",
+      : "Your donation supports the Korean community in Chennai.",
     notConfigured: isKo
-      ? "Razorpay 결제 키가 설정되지 않았습니다. .env에 RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET을 추가해 주세요."
-      : "Razorpay is not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to .env.",
+      ? "현재 온라인 후원을 이용할 수 없습니다. 한인회에 문의해 주세요."
+      : "Online donations are currently unavailable. Please contact the association.",
   };
 
   function resolveAmount() {

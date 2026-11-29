@@ -31,17 +31,12 @@ export function AdminFileUpload({
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   function pickFile(next: File | null) {
     setFile(next);
+    setPreview(next?.type.startsWith("image/") ? URL.createObjectURL(next) : null);
     onFileChange?.(next);
     if (inputRef.current) {
       const dt = new DataTransfer();

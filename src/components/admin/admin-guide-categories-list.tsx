@@ -118,7 +118,8 @@ export function AdminGuideCategoriesList({ categories }: { categories: CategoryI
                     </Link>
                     <button
                       type="button"
-                      disabled={isPending}
+                      disabled={isPending || item.guideCount > 0}
+                      title={item.guideCount > 0 ? "등록된 가이드를 다른 분류로 옮긴 후 삭제할 수 있습니다." : undefined}
                       onClick={() => {
                         setError("");
                         setDeleteTarget(item);
@@ -155,9 +156,7 @@ export function AdminGuideCategoriesList({ categories }: { categories: CategoryI
         title="카테고리 삭제"
         description={
           deleteTarget
-            ? deleteTarget.guideCount > 0
-              ? `「${deleteTarget.name}」 카테고리와 가이드 ${deleteTarget.guideCount}건을 함께 삭제합니다. 삭제 후에는 복구할 수 없습니다.`
-              : `「${deleteTarget.name}」 카테고리를 삭제합니다.`
+            ? `「${deleteTarget.name}」 카테고리를 삭제합니다.`
             : ""
         }
         confirmLabel="삭제"

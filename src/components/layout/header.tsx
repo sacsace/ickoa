@@ -30,12 +30,14 @@ export function Header() {
   const { data: session } = useSession();
   const portalUser = getSiteUser(session) ?? getAdminUser(session);
 
-  useEffect(() => {
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMobileOpen(false);
     setMegaOpen(false);
     setUserMenuOpen(false);
     setMobileExpanded(null);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     if (!userMenuOpen) return;

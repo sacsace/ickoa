@@ -120,7 +120,7 @@ export function AdminEventsList({ events }: { events: EventItem[] }) {
               <AdminEmptyRow
                 colSpan={6}
                 message={
-                  events.length === 0 ? "등록된 이벤트가 없습니다." : "검색 결과가 없습니다."
+                  events.length === 0 ? "등록된 행사가 없습니다." : "검색 결과가 없습니다."
                 }
               />
             )}

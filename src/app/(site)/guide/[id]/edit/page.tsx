@@ -11,7 +11,7 @@ import { isInterpreterCategory } from "@/lib/interpreter-guide";
 
 export const metadata = createMetadata({
   title: "가이드 수정",
-  description: "본인이 등록한 생활가이드를 수정합니다",
+  description: "본인이 등록한 생활 가이드를 수정합니다",
   path: "/guide",
   noIndex: true,
 });

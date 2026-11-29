@@ -15,7 +15,7 @@ export async function generateMetadata({
 }) {
   const { slug, id } = await params;
   const post = await getPost(id);
-  if (!post) {
+  if (!post || post.board.slug !== slug) {
     return createMetadata({ title: "게시글", path: `/community/${slug}` });
   }
   return createMetadata({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { submitBusiness, updateOwnedBusiness } from "@/actions/business";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,8 @@ export type BusinessFormInitial = {
   hideMapsUrl?: boolean;
 };
 
+const subscribe = () => () => {};
+
 export function BusinessRegisterForm({
   categories,
   initial,
@@ -46,7 +48,7 @@ export function BusinessRegisterForm({
 }) {
   const router = useRouter();
   const isEdit = !!initial;
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(isEdit);
@@ -75,10 +77,6 @@ export function BusinessRegisterForm({
     hideAddress: initial?.hideAddress ?? false,
     hideMapsUrl: initial?.hideMapsUrl ?? false,
   });
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) {
     return (
@@ -187,7 +185,7 @@ export function BusinessRegisterForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <FieldPrivacyLabel label="업태" required />
+          <FieldPrivacyLabel label="업종" required />
           <select
             value={form.category}
             onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -196,7 +194,7 @@ export function BusinessRegisterForm({
             suppressHydrationWarning
           >
             {categories.length === 0 ? (
-              <option value="">등록된 업태가 없습니다</option>
+              <option value="">등록된 업종가 없습니다</option>
             ) : null}
             {categories.map((cat) => (
               <option key={cat} value={cat}>

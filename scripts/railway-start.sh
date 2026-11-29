@@ -22,8 +22,8 @@ if [ -n "$DATA_ROOT" ]; then
   done
 fi
 
-echo "Syncing database schema (data is kept)..."
-npx prisma db push --skip-generate
+echo "Applying database migrations..."
+npx prisma migrate deploy
 
 # Never overwrite Railway data on deploy. Seed only when SEED_DATABASE=1.
 if [ "${SEED_DATABASE:-0}" = "1" ]; then

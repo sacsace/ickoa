@@ -50,6 +50,9 @@ type BusinessPayload = {
 async function prepareOwnedBusinessData(data: BusinessPayload) {
   const name = data.name.trim();
   const category = data.category.trim();
+  if (category && !(await prisma.businessCategory.findUnique({ where: { name: category }, select: { id: true } }))) {
+    throw new Error("등록된 업종을 선택해 주세요.");
+  }
   const address = data.address.trim();
   const mapsUrl = normalizeMapsUrl(data.mapsUrl);
   const region = data.region?.trim() || "Chennai";

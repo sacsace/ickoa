@@ -29,7 +29,7 @@ export function GoogleBusinessMap({
     return (
       <div className="relative flex aspect-[16/10] items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 lg:min-h-[576px]">
         <div className="absolute inset-0 opacity-20" style={{
-          backgroundImage: "url('/image/chennai-life-1.jpg')",
+          backgroundImage: "url('/image/chennai-map-background.webp')",
           backgroundSize: "cover",
         }} />
         {withCoords.map((biz, i) => (

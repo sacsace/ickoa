@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { getBusinesses, getBusinessCategoryNames } from "@/lib/data";
 import { BusinessSearch } from "@/components/business/business-search";
 import { BusinessDirectoryPanel } from "@/components/business/business-directory-panel";
+import { businessForViewer } from "@/lib/business-visibility";
 import { createMetadata } from "@/lib/seo";
 import { auth } from "@/lib/auth";
 import { getSiteUser } from "@/lib/session-kind";
@@ -90,7 +91,7 @@ export default async function BusinessPage({
         </div>
 
         <BusinessDirectoryPanel
-          businesses={businesses}
+          businesses={businesses.map((business) => businessForViewer(business, currentUserId))}
           currentUserId={currentUserId}
           manageAll={manageAll}
           loggedIn={loggedIn}

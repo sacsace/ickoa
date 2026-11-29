@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Role } from "@prisma/client";
@@ -11,21 +11,12 @@ import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { formatKoDateTime } from "@/components/admin/admin-board-ui";
 import {
-  AdminListControls,
   AdminListPaginationFooter,
   AdminTableShell,
   ADMIN_TABLE_ROW_CLASS,
-  adminListRowNumber,
-  useAdminList,
 } from "@/components/admin/admin-list-controls";
 import { deleteUser } from "@/actions/admin";
 
-const ADMIN_ROLES: Role[] = [
-  "SUPER_ADMIN",
-  "CONTENT_ADMIN",
-  "COMMUNITY_ADMIN",
-  "EVENT_ADMIN",
-];
 const ROLE_LABELS: Record<Role, string> = {
   MEMBER: "회원",
   SUPER_ADMIN: "Root 관리자",
@@ -110,6 +101,8 @@ function MemberInfoDialog({
   );
 }
 
+type UserPage = { users: UserItem[]; count: number; page: number; totalPages: number; firstNumber: number };
+
 function UserListSection({
   title,
   users,
@@ -117,7 +110,8 @@ function UserListSection({
   onSelect,
   onDelete,
   canDelete,
-  searchPlaceholder,
+  pagination,
+  onPageChange,
   actions,
 }: {
   title: string;
@@ -126,33 +120,16 @@ function UserListSection({
   onSelect?: (user: UserItem) => void;
   onDelete?: (user: UserItem) => void;
   canDelete?: boolean;
-  searchPlaceholder: string;
+  pagination: UserPage;
+  onPageChange: (page: number) => void;
   actions?: ReactNode;
 }) {
-  const getSearchText = useCallback(
-    (user: UserItem) =>
-      `${user.name ?? ""} ${user.loginId ?? ""} ${user.email ?? ""} ${ROLE_LABELS[user.role]}`,
-    [],
-  );
-  const list = useAdminList(users, getSearchText);
   const colSpan = canDelete ? 5 : 4;
 
   return (
     <section className="mb-8 last:mb-0">
       <h2 className="mb-3 text-sm font-medium">{title}</h2>
-      <AdminListControls
-        query={list.query}
-        onQueryChange={list.setQuery}
-        viewMode={list.viewMode}
-        onViewModeChange={list.setViewMode}
-        page={list.page}
-        totalPages={list.totalPages}
-        onPageChange={list.setPage}
-        filteredCount={list.filteredCount}
-        totalCount={list.totalCount}
-        searchPlaceholder={searchPlaceholder}
-        actions={actions}
-      />
+      {actions && <div className="mb-3">{actions}</div>}
       <AdminTableShell>
         <table className="w-full min-w-[560px] border-collapse text-sm">
           <thead>
@@ -169,15 +146,10 @@ function UserListSection({
             </tr>
           </thead>
           <tbody>
-            {list.visible.map((user, index) => (
+            {users.map((user, index) => (
               <tr key={user.id} className={ADMIN_TABLE_ROW_CLASS}>
                 <td className="px-3 py-3 text-center text-muted-foreground">
-                  {adminListRowNumber(
-                    list.filteredCount,
-                    index,
-                    list.viewMode,
-                    list.page,
-                  )}
+                  {pagination.firstNumber - index}
                 </td>
                 <td className="px-3 py-3">
                   {linkMode === "admin" ? (
@@ -216,7 +188,7 @@ function UserListSection({
                 ) : null}
               </tr>
             ))}
-            {list.visible.length === 0 && (
+            {users.length === 0 && (
               <AdminEmptyRow
                 colSpan={colSpan}
                 message={
@@ -228,20 +200,24 @@ function UserListSection({
         </table>
       </AdminTableShell>
       <AdminListPaginationFooter
-        viewMode={list.viewMode}
-        page={list.page}
-        totalPages={list.totalPages}
-        onPageChange={list.setPage}
+        viewMode="page"
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        onPageChange={onPageChange}
       />
     </section>
   );
 }
 
 export function AdminUsersList({
-  users,
+  admins,
+  members,
+  query,
   isSuperAdmin,
 }: {
-  users: UserItem[];
+  admins: UserPage;
+  members: UserPage;
+  query: string;
   isSuperAdmin: boolean;
 }) {
   const router = useRouter();
@@ -249,18 +225,30 @@ export function AdminUsersList({
   const [selected, setSelected] = useState<UserItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null);
   const [error, setError] = useState("");
-  const adminUsers = users.filter((u) => ADMIN_ROLES.includes(u.role));
-  const memberUsers = users.filter((u) => u.role === "MEMBER");
+  function changePage(group: "admins" | "members", page: number) {
+    const params = new URLSearchParams({
+      admins: String(group === "admins" ? page : admins.page),
+      members: String(group === "members" ? page : members.page),
+    });
+    if (query) params.set("q", query);
+    router.push(`/admin/users?${params}`, { scroll: false });
+  }
 
   return (
     <>
-      <AdminPageHeader title="회원" subtitle={`총 ${users.length}명`} />
+      <AdminPageHeader title="회원" subtitle={`${query ? "검색 결과" : "총"} ${admins.count + members.count}명`} />
+      <form action="/admin/users" className="mb-4 flex gap-2">
+        <input key={query} name="q" defaultValue={query} type="search" aria-label="회원 검색"
+          placeholder="이름, 계정, 이메일 검색" maxLength={120} className="rounded border border-border bg-background px-3 py-1 text-sm" />
+        <Button type="submit" size="sm" variant="outline">검색</Button>
+      </form>
       {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
       <UserListSection
-        title={`관리자 (${adminUsers.length})`}
-        users={adminUsers}
+        title={`관리자 (${admins.count})`}
+        users={admins.users}
         linkMode="admin"
-        searchPlaceholder="이름, 계정, 역할 검색..."
+        pagination={admins}
+        onPageChange={(page) => changePage("admins", page)}
         canDelete={isSuperAdmin}
         onDelete={setDeleteTarget}
         actions={
@@ -272,11 +260,12 @@ export function AdminUsersList({
         }
       />
       <UserListSection
-        title={`일반 회원 (${memberUsers.length})`}
-        users={memberUsers}
+        title={`일반 회원 (${members.count})`}
+        users={members.users}
         linkMode="member"
         onSelect={setSelected}
-        searchPlaceholder="이름, 계정 검색..."
+        pagination={members}
+        onPageChange={(page) => changePage("members", page)}
         canDelete={isSuperAdmin}
         onDelete={setDeleteTarget}
       />

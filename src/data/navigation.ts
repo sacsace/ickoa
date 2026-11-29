@@ -23,7 +23,7 @@ export const mainNavigation: NavItem[] = [
     labelEn: "Dynamic Korean",
     children: [
       { id: "m-all", href: "/magazine", labelKo: "전체 호 보기", labelEn: "All Issues" },
-      { id: "m-latest", href: "/magazine/vol-16", labelKo: "Vol.16 최신호", labelEn: "Latest Vol.16" },
+      { id: "m-latest", href: "/magazine/vol-16", labelKo: "제16호", labelEn: "Issue 16" },
       { id: "m-read", href: "/magazine/vol-16/read", labelKo: "웹 PDF 뷰어", labelEn: "PDF Reader" },
     ],
   },
@@ -46,21 +46,21 @@ export const mainNavigation: NavItem[] = [
     labelEn: "Community",
     children: [
       { id: "c-all", href: "/community", labelKo: "게시판 목록", labelEn: "All Boards" },
-      { id: "c-free", href: "/community/free", labelKo: "자유게시판", labelEn: "Free Board" },
+      { id: "c-free", href: "/community/free", labelKo: "자유게시판", labelEn: "General Discussion" },
       { id: "c-market", href: "/community/market", labelKo: "중고장터", labelEn: "Marketplace" },
-      { id: "c-jobs", href: "/community/jobs", labelKo: "구인구직", labelEn: "Jobs" },
-      { id: "c-housing", href: "/community/housing", labelKo: "주거정보", labelEn: "Housing" },
-      { id: "c-qa", href: "/community/qa", labelKo: "질문답변", labelEn: "Q&A" },
+      { id: "c-jobs", href: "/community/jobs", labelKo: "구인·구직", labelEn: "Jobs" },
+      { id: "c-housing", href: "/community/housing", labelKo: "주거 정보", labelEn: "Housing" },
+      { id: "c-qa", href: "/community/qa", labelKo: "질문과 답변", labelEn: "Q&A" },
     ],
   },
   {
     key: "events",
     href: "/events",
-    labelKo: "이벤트",
+    labelKo: "행사",
     labelEn: "Events",
     children: [
-      { id: "e-calendar", href: "/events", labelKo: "이벤트 캘린더", labelEn: "Event Calendar" },
-      { id: "e-photos", href: "/gallery?category=ickoa", labelKo: "이벤트 사진", labelEn: "Event Photos" },
+      { id: "e-calendar", href: "/events", labelKo: "행사 일정", labelEn: "Event Calendar" },
+      { id: "e-photos", href: "/gallery?category=ickoa", labelKo: "행사 사진", labelEn: "Event Photos" },
     ],
   },
   {
@@ -70,25 +70,25 @@ export const mainNavigation: NavItem[] = [
     labelEn: "Clubs",
     children: [
       { id: "cl-all", href: "/clubs", labelKo: "동호회 목록", labelEn: "All Clubs" },
-      { id: "cl-new", href: "/clubs/new", labelKo: "동호회 소개 등록", labelEn: "Register Club Intro" },
+      { id: "cl-new", href: "/clubs/new", labelKo: "동호회 소개 등록", labelEn: "Submit a Club Profile" },
     ],
   },
   {
     key: "business",
     href: "/business",
-    labelKo: "한인기업",
+    labelKo: "한인 기업",
     labelEn: "Business",
     children: [
       { id: "b-all", href: "/business", labelKo: "기업 디렉토리", labelEn: "Directory" },
       { id: "b-map", href: "/business/map", labelKo: "지도로 보기", labelEn: "Map View" },
-      { id: "b-new", href: "/business/new", labelKo: "기업 등록", labelEn: "Register Business" },
+      { id: "b-new", href: "/business/new", labelKo: "기업 등록", labelEn: "Register a Business" },
       { id: "b-mine", href: "/business?mine=1", labelKo: "내 등록 기업", labelEn: "My Listings" },
     ],
   },
   {
     key: "guide",
     href: "/guide",
-    labelKo: "생활가이드",
+    labelKo: "생활 가이드",
     labelEn: "Living Guide",
     children: guideTopicLinks.map(({ id, href, labelKo, labelEn }) => ({
       id,
@@ -116,7 +116,7 @@ export const mainNavigation: NavItem[] = [
       { id: "a-history", href: "/about/history", labelKo: "연혁", labelEn: "History" },
       { id: "a-leadership", href: "/about/leadership", labelKo: "회장단", labelEn: "Leadership" },
       { id: "a-bylaws", href: "/about/bylaws", labelKo: "정관", labelEn: "Bylaws" },
-      { id: "a-reports", href: "/about/reports", labelKo: "활동 보고서", labelEn: "Reports" },
+      { id: "a-reports", href: "/about/reports", labelKo: "활동 보고서", labelEn: "Activity Reports" },
       { id: "a-sponsors", href: "/about/sponsors", labelKo: "후원사", labelEn: "Sponsors" },
       { id: "a-ci", href: "/about/ci", labelKo: "CI", labelEn: "CI" },
       {
@@ -126,7 +126,7 @@ export const mainNavigation: NavItem[] = [
         labelEn: "Registration Documents",
       },
       { id: "a-contact", href: "/contact", labelKo: "문의하기", labelEn: "Contact" },
-      { id: "a-donate", href: "/donate", labelKo: "후원하기 (Razorpay)", labelEn: "Donate (Razorpay)" },
+      { id: "a-donate", href: "/donate", labelKo: "후원하기", labelEn: "Donate" },
     ],
   },
 ];

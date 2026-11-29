@@ -5,7 +5,7 @@ import { createMetadata } from "@/lib/seo";
 
 export const metadata = createMetadata({
   title: "문의하기",
-  description: "첸나이한인회 문의 및 상담",
+  description: "첸나이 한인회 문의 및 상담",
   path: "/contact",
 });
 
@@ -18,7 +18,7 @@ export default async function ContactPage() {
     <>
       <PageHeader
         title="문의하기"
-        subtitle="한인회 운영, 행사, 생활 정보 관련 문의를 남겨 주세요"
+        subtitle="한인회 운영, 행사 또는 생활 정보에 관해 문의해 주세요."
         backHref="/about"
       />
       <div className="mx-auto w-full max-w-[1356px] px-4 py-12 md:px-6 lg:px-8">

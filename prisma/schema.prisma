@@ -16,6 +16,7 @@ enum Role {
 }
 
 model User {
+  businesses    Business[]
   id            String    @id @default(cuid())
   name          String?
   loginId       String?   @unique
@@ -46,6 +47,8 @@ model User {
   createdGuides Guide[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  @@index([role, createdAt, id])
 }
 
 model Account {
@@ -95,6 +98,8 @@ model News {
 }
 
 model Business {
+  categoryRecord      BusinessCategory @relation(fields: [category], references: [name], onDelete: Restrict, onUpdate: Cascade)
+  owner               User? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   id                  String   @id @default(cuid())
   name                String
   nameEn              String?
@@ -126,9 +131,13 @@ model Business {
   hideMapsUrl         Boolean  @default(false)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
+
+  @@index([category])
+  @@index([ownerId])
 }
 
 model BusinessCategory {
+  businesses Business[]
   id        String   @id @default(cuid())
   name      String   @unique
   nameEn    String?
@@ -162,6 +171,8 @@ model Post {
   reports     Report[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+
+  @@index([boardId, createdAt, id])
 }
 
 model Comment {
@@ -282,6 +293,7 @@ model ClubRequest {
 }
 
 model GuideCategory {
+  guides Guide[]
   id        String   @id @default(cuid())
   name      String   @unique
   nameEn    String?
@@ -292,6 +304,7 @@ model GuideCategory {
 }
 
 model GalleryCategory {
+  albums GalleryAlbum[]
   id        String   @id @default(cuid())
   name      String   @unique
   nameEn    String?
@@ -302,6 +315,7 @@ model GalleryCategory {
 }
 
 model Guide {
+  categoryRecord GuideCategory @relation(fields: [category], references: [name], onDelete: Restrict, onUpdate: Cascade)
   id          String   @id @default(cuid())
   category    String
   region      String
@@ -312,6 +326,8 @@ model Guide {
   createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([category])
 }
 
 model Banner {
@@ -412,6 +428,7 @@ model Donation {
 }
 
 model GalleryAlbum {
+  categoryRecord GalleryCategory @relation(fields: [category], references: [slug], onDelete: Restrict, onUpdate: Cascade)
   id            String         @id @default(cuid())
   slug          String         @unique
   title         String
@@ -425,6 +442,8 @@ model GalleryAlbum {
   photos        GalleryPhoto[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@index([category])
 }
 
 model GalleryPhoto {

@@ -44,8 +44,8 @@ function publicValue(
   canSeePrivate: boolean,
   empty = "—",
 ) {
-  if (!value?.trim()) return empty;
   if (hidden && !canSeePrivate) return "비공개";
+  if (!value?.trim()) return empty;
   return value;
 }
 

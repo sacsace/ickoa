@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { guidePublicSlug } from "@/data/guide";
 import { newsCoverImage } from "@/lib/sanitize-html";
@@ -36,8 +37,11 @@ export async function getBusinesses(filters?: {
       ...(filters?.q
         ? {
             OR: [
-              { name: { contains: filters.q } },
-              { address: { contains: filters.q } },
+              { name: { contains: filters.q, mode: "insensitive" } },
+              { nameEn: { contains: filters.q, mode: "insensitive" } },
+              { region: { contains: filters.q, mode: "insensitive" } },
+              { category: { contains: filters.q, mode: "insensitive" } },
+              { hideAddress: false, address: { contains: filters.q } },
             ],
           }
         : {}),
@@ -70,8 +74,9 @@ export async function getBoards(limit?: number) {
   });
 }
 
-export async function getEvents(limit?: number) {
+export async function getEvents(limit?: number, upcomingOnly = false) {
   return prisma.event.findMany({
+    where: upcomingOnly ? { date: { gte: new Date() } } : undefined,
     include: { _count: { select: { registrations: true } } },
     orderBy: { date: "asc" },
     ...(limit ? { take: limit } : {}),
@@ -149,23 +154,34 @@ export async function getGuideCategoryBySlug(slug: string) {
   );
 }
 
-export async function getPostsByBoard(slug: string) {
-  const board = await prisma.board.findUnique({
-    where: { slug },
-    include: {
-      posts: {
-        include: {
-          author: { select: { id: true, name: true, image: true } },
-          _count: { select: { comments: true, likes: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
-  return board;
+export function getBoardBySlug(slug: string) {
+  return prisma.board.findUnique({ where: { slug } });
 }
 
-export async function getPost(id: string) {
+export async function getPostsByBoard(slug: string, requestedPage: number) {
+  const board = await getBoardBySlug(slug);
+  if (!board) return null;
+  const where = { boardId: board.id };
+  const total = await prisma.post.count({ where });
+  const pageSize = 20;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const skip = (page - 1) * pageSize;
+  const posts = await prisma.post.findMany({
+    where, skip, take: pageSize,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      title: true,
+      createdAt: true,
+      author: { select: { id: true, name: true } },
+      _count: { select: { comments: true, likes: true } },
+    },
+  });
+  return { ...board, posts, page, totalPages, firstNumber: total - skip };
+}
+
+export const getPost = cache(async (id: string) => {
   return prisma.post.findUnique({
     where: { id },
     include: {
@@ -179,4 +195,4 @@ export async function getPost(id: string) {
       _count: { select: { likes: true } },
     },
   });
-}
+});

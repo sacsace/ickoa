@@ -55,7 +55,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/guide" className="hover:text-brand">
-                  생활가이드
+                  생활 가이드
                 </Link>
               </li>
               <li>

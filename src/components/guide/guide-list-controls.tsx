@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +26,7 @@ export function useGuideList<T>(
 ) {
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<GuideListViewMode>("page");
-  const [page, setPage] = useState(1);
+  const [requestedPage, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -38,13 +38,7 @@ export function useGuideList<T>(
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
 
-  useEffect(() => {
-    setPage(1);
-  }, [query, viewMode, items.length, pageSize]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  const page = Math.min(requestedPage, totalPages);
 
   const visible =
     viewMode === "all"
@@ -53,7 +47,10 @@ export function useGuideList<T>(
 
   return {
     query,
-    setQuery,
+    setQuery: (value: string) => {
+      setQuery(value);
+      setPage(1);
+    },
     viewMode,
     setViewMode: (mode: GuideListViewMode) => {
       setViewMode(mode);

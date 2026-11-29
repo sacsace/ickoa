@@ -44,8 +44,8 @@ export default async function BusinessMapPage() {
   return (
     <>
       <PageHeader
-        title="South India Korean Business Map"
-        subtitle="등록된 구글맵 위치로 한인 기업을 지도에서 확인합니다"
+        title="남인도 한인 기업 지도"
+        subtitle="지도에서 남인도 한인 기업의 위치를 확인하세요."
         backHref="/business"
       />
       <div className="mx-auto max-w-[1356px] px-4 py-12 md:px-6">

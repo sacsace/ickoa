@@ -77,7 +77,7 @@ export default async function ClubDetailPage({
             </div>
           ) : (
             <p className="mt-6 text-base leading-relaxed text-muted-foreground">
-              아직 등록된 소개 글이 없습니다. 곧 소개를 업데이트할 예정입니다.
+              아직 등록된 소개 글이 없습니다.
             </p>
           )}
           {canManage ? (

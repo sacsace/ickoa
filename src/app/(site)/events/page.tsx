@@ -10,8 +10,8 @@ import { eventCoverImage } from "@/lib/sanitize-html";
 import { cn } from "@/lib/utils";
 
 export const metadata = createMetadata({
-  title: "이벤트 캘린더",
-  description: "첸나이 한인회 행사, 모임, 커뮤니티 이벤트 일정",
+  title: "행사 일정",
+  description: "첸나이 한인회 행사와 교민 모임 일정",
   path: "/events",
 });
 
@@ -25,7 +25,7 @@ export default async function EventsPage() {
 
   return (
     <>
-      <PageHeader title="행사 & 캘린더" subtitle="한인회 행사 및 커뮤니티 이벤트" />
+      <PageHeader title="행사 일정" subtitle="한인회 행사와 교민 모임 일정을 확인하세요." />
       <div className="mx-auto max-w-[1356px] px-4 py-8 md:px-6">
         <div className="mb-4 flex justify-end">
           <AuthWriteLink href="/events/new" label="행사 등록" />

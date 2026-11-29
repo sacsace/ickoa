@@ -51,8 +51,11 @@ export async function getMagazineIssue(slug: string): Promise<MagazineIssue | nu
 }
 
 export async function getLatestMagazineIssue(): Promise<MagazineIssue | null> {
-  const issues = await getPublishedMagazineIssues();
-  return issues[0] ?? null;
+  const issue = await prisma.magazineIssue.findFirst({
+    where: { published: true },
+    orderBy: { volume: "desc" },
+  });
+  return issue ? mergeWithStaticContent(issue) : staticIssues[0] ?? null;
 }
 
 export async function getAllMagazineIssuesAdmin() {

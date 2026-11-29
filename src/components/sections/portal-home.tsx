@@ -30,13 +30,13 @@ type NewsItem = {
   category: string;
   region: string;
   image: string | null;
-  createdAt: Date;
+  createdAt: Date | string;
 };
 
 type EventItem = {
   id: string;
   title: string;
-  date: Date;
+  date: Date | string;
   location: string;
   image: string | null;
   maxAttendees: number;
@@ -67,16 +67,16 @@ type GuideCategory = {
 };
 
 const shortcuts = [
-  { href: "/news", label: "뉴스", icon: Newspaper },
-  { href: "/events", label: "이벤트", icon: Calendar },
-  { href: "/community", label: "커뮤니티", icon: MessageSquare },
-  { href: "/magazine", label: "한인회보", icon: BookOpen },
-  { href: "/gallery", label: "갤러리", icon: Camera },
-  { href: "/clubs", label: "동호회", icon: Users },
-  { href: "/guide", label: "생활가이드", icon: Compass },
-  { href: "/business", label: "기업", icon: Building2 },
-  { href: "/about", label: "한인회소개", icon: Info },
-  { href: "/donate", label: "후원하기", icon: HeartHandshake },
+  { href: "/news", key: "news", icon: Newspaper },
+  { href: "/events", key: "events", icon: Calendar },
+  { href: "/community", key: "community", icon: MessageSquare },
+  { href: "/magazine", key: "magazine", icon: BookOpen },
+  { href: "/gallery", key: "gallery", icon: Camera },
+  { href: "/clubs", key: "clubs", icon: Users },
+  { href: "/guide", key: "guide", icon: Compass },
+  { href: "/business", key: "business", icon: Building2 },
+  { href: "/about", key: "about", icon: Info },
+  { href: "/donate", key: "donate", icon: HeartHandshake },
 ] as const;
 
 export function PortalHome({
@@ -100,6 +100,8 @@ export function PortalHome({
 }) {
   const { t, locale } = useLocale();
   const isKo = locale === "ko";
+  const dateLocale = isKo ? "ko-KR" : "en-IN";
+  const timeZone = "Asia/Kolkata";
   const leadNews = news[0];
   const sideNews = news.slice(1, 6);
   const upcoming = events.slice(0, 5);
@@ -166,7 +168,7 @@ export function PortalHome({
                     <span className="portal-shortcut-icon">
                       <Icon className="h-4 w-4" />
                     </span>
-                    <span className="text-[11px] font-medium leading-tight">{item.label}</span>
+                    <span className="text-[11px] font-medium leading-tight">{t.nav[item.key]}</span>
                   </Link>
                 );
               })}
@@ -201,7 +203,7 @@ export function PortalHome({
                     {leadNews.title}
                   </h3>
                   <p className="mt-2 text-[12px] text-muted-foreground">
-                    {leadNews.createdAt.toLocaleDateString("ko-KR")}
+                    {new Date(leadNews.createdAt).toLocaleDateString(dateLocale, { timeZone })}
                   </p>
                 </div>
               </Link>
@@ -214,7 +216,8 @@ export function PortalHome({
                       {item.title}
                     </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {item.createdAt.toLocaleDateString("ko-KR", {
+                      {new Date(item.createdAt).toLocaleDateString(dateLocale, {
+                        timeZone,
                         month: "2-digit",
                         day: "2-digit",
                       })}
@@ -224,7 +227,7 @@ export function PortalHome({
               ))}
               {news.length === 0 && (
                 <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  등록된 뉴스가 없습니다.
+                  {isKo ? "등록된 뉴스가 없습니다." : "No news articles have been posted yet."}
                 </li>
               )}
             </ul>
@@ -237,10 +240,10 @@ export function PortalHome({
                   <Link href={`/events/${event.id}`} className="portal-list-item">
                     <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-[3px] bg-accent text-brand">
                       <span className="text-[10px] font-semibold leading-none">
-                        {event.date.toLocaleDateString("ko-KR", { month: "short" })}
+                        {new Date(event.date).toLocaleDateString(dateLocale, { month: "short", timeZone })}
                       </span>
                       <span className="text-base font-bold leading-none">
-                        {event.date.getDate()}
+                        {new Date(event.date).toLocaleDateString(dateLocale, { day: "numeric", timeZone })}
                       </span>
                     </div>
                     <div className="min-w-0 flex-1">
@@ -257,7 +260,7 @@ export function PortalHome({
               ))}
               {upcoming.length === 0 && (
                 <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  예정된 행사가 없습니다.
+                  {isKo ? "예정된 행사가 없습니다." : "No upcoming events."}
                 </li>
               )}
             </ul>
@@ -297,7 +300,7 @@ export function PortalHome({
               </Link>
             ) : (
               <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                등록된 회보가 없습니다.
+                {isKo ? "등록된 한인회보가 없습니다." : "No magazine issues are available yet."}
               </p>
             )}
           </PortalBox>
@@ -325,7 +328,7 @@ export function PortalHome({
               </Link>
             ) : (
               <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                등록된 앨범이 없습니다.
+                {isKo ? "등록된 앨범이 없습니다." : "No photo albums have been posted yet."}
               </p>
             )}
             {galleryAlbums.length > 1 && (

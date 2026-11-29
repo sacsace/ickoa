@@ -47,15 +47,15 @@ export default async function BusinessDetailPage({
         <div className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-6">
           <div className="flex items-start gap-2 text-sm">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            {business.address}
+            {business.hideAddress ? "비공개" : business.address}
           </div>
-          {business.phone && (
+          {!business.hideContactPhone && business.phone && (
             <div className="flex items-center gap-2 text-sm">
               <Phone className="h-4 w-4 text-muted-foreground" />
               {business.phone}
             </div>
           )}
-          {business.website && (
+          {!business.hideWebsite && business.website && (
             <div className="flex items-center gap-2 text-sm">
               <Globe className="h-4 w-4 text-muted-foreground" />
               <a href={`https://${business.website}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline hover:opacity-70">

@@ -35,11 +35,13 @@ function shortAuthorName(name: string | null | undefined) {
 export function BoardPostList({
   boardSlug,
   posts,
+  firstNumber = posts.length,
   currentUserId,
   manageAll = false,
 }: {
   boardSlug: string;
   posts: BoardPostItem[];
+  firstNumber?: number;
   currentUserId?: string | null;
   manageAll?: boolean;
 }) {
@@ -88,7 +90,7 @@ export function BoardPostList({
                   className="border-b border-border last:border-b-0 hover:bg-muted/40"
                 >
                   <td className="whitespace-nowrap px-2 py-2 text-center text-muted-foreground">
-                    {posts.length - index}
+                    {firstNumber - index}
                   </td>
                   <td className="max-w-0 px-2 py-2">
                     <Link

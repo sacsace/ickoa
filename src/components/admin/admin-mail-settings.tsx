@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,15 @@ function isGmailPreset(host: string, port: string, secure: boolean) {
   );
 }
 
+const subscribe = () => () => {};
+
 export function AdminMailSettings({
   initial,
 }: {
   initial: MailSettingPublic;
 }) {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -51,10 +53,6 @@ export function AdminMailSettings({
   const [useGmail, setUseGmail] = useState(
     isGmailPreset(initial.host, String(initial.port || 587), initial.secure),
   );
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   function updateField<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));

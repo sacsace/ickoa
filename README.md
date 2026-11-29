@@ -76,7 +76,7 @@ cp .env.example .env
 
 ```bash
 docker compose up -d
-# schema.prisma provider를 postgresql로 변경 후
+# .env에 DATABASE_URL을 설정한 후
 # DATABASE_URL="postgresql://ickoa:ickoa@localhost:5432/ickoa"
 npm run db:setup
 ```
@@ -91,3 +91,12 @@ npm run db:setup
 | EVENT_ADMIN | 행사, QR 체크인 |
 
 Admin: http://localhost:3700/admin (관리자 로그인 필요)
+
+
+## DB 마이그레이션과 결제 웹훅
+
+빈 PostgreSQL DB는 `npx prisma migrate deploy`로 초기화합니다. Railway의 시작 스크립트도 이 명령을 실행합니다.
+
+기존 `db push` 방식으로 만든 DB는 먼저 백업하고 복제 DB에서 현재 스키마와 기준 마이그레이션의 차이를 확인합니다. 기준과 일치하는 기존 DB에 한해 `npx prisma migrate resolve --applied 202611300001_baseline`을 한 번 실행한 뒤 `npx prisma migrate deploy`를 실행합니다. 기준과 차이가 있으면 기존 스키마 차이를 먼저 검토해야 합니다. 두 번째 마이그레이션은 누락된 분류를 생성하고, 삭제된 사용자를 가리키는 기업은 미지정 상태로 전환합니다.
+
+Razorpay 대시보드에서 `/api/donations/webhook` 경로를 등록하고 `payment.captured` 이벤트를 선택합니다. 해당 웹훅의 비밀값을 배포 환경의 `RAZORPAY_WEBHOOK_SECRET`에 설정합니다. 기존 `pending` 결제는 Razorpay 거래 내역과 대조합니다.

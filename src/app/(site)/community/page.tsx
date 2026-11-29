@@ -20,7 +20,7 @@ export const metadata = createMetadata({
   path: "/community",
 });
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 const boardIcons: Record<string, LucideIcon> = {
   message: MessageSquare,

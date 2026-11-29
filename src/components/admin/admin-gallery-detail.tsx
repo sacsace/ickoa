@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
@@ -56,7 +56,12 @@ export function AdminGalleryDetail({
     category: album.category,
   });
 
-  useEffect(() => {
+  const albumMetaKey = JSON.stringify([
+    album.id, album.title, album.titleEn, album.slug, album.description, album.descriptionEn, album.category,
+  ]);
+  const [previousAlbumMetaKey, setPreviousAlbumMetaKey] = useState(albumMetaKey);
+  if (albumMetaKey !== previousAlbumMetaKey) {
+    setPreviousAlbumMetaKey(albumMetaKey);
     setMeta({
       title: album.title,
       titleEn: album.titleEn,
@@ -65,14 +70,7 @@ export function AdminGalleryDetail({
       descriptionEn: album.descriptionEn,
       category: album.category,
     });
-  }, [
-    album.title,
-    album.titleEn,
-    album.slug,
-    album.description,
-    album.descriptionEn,
-    album.category,
-  ]);
+  }
 
   const sitePath = `/gallery/${galleryAlbumPathId({ id: album.id, slug: meta.slug || album.slug })}`;
 

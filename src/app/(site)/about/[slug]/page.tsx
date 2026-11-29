@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { LeadershipOrgChart } from "@/components/about/leadership-org-chart";
 import { CiLogoGallery } from "@/components/about/ci-logo-gallery";
@@ -78,6 +79,7 @@ export default async function AboutSubPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  await connection();
   await ensureAboutDefaults();
 
   if (slug === "registration") {

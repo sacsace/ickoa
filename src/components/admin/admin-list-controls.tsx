@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +24,7 @@ export function adminListRowNumber(
 export function useAdminList<T>(items: T[], getSearchText: (item: T) => string) {
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<AdminListViewMode>("page");
-  const [page, setPage] = useState(1);
+  const [requestedPage, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -36,13 +36,7 @@ export function useAdminList<T>(items: T[], getSearchText: (item: T) => string) 
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ADMIN_PAGE_SIZE));
 
-  useEffect(() => {
-    setPage(1);
-  }, [query, viewMode, items.length]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  const page = Math.min(requestedPage, totalPages);
 
   const visible =
     viewMode === "all"
@@ -51,7 +45,10 @@ export function useAdminList<T>(items: T[], getSearchText: (item: T) => string) 
 
   return {
     query,
-    setQuery,
+    setQuery: (value: string) => {
+      setQuery(value);
+      setPage(1);
+    },
     viewMode,
     setViewMode: (mode: AdminListViewMode) => {
       setViewMode(mode);

@@ -46,11 +46,10 @@ export function AccountForm({ initial }: AccountFormProps) {
   });
 
   useEffect(() => {
-    if (!avatarFile) return;
-    const url = URL.createObjectURL(avatarFile);
-    setAvatarPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [avatarFile]);
+    if (avatarPreview?.startsWith("blob:")) {
+      return () => URL.revokeObjectURL(avatarPreview);
+    }
+  }, [avatarPreview]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -130,7 +129,11 @@ export function AccountForm({ initial }: AccountFormProps) {
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
                 className="block w-full text-sm text-muted-foreground file:mr-3 file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
-                onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setAvatarFile(file);
+                  if (file) setAvatarPreview(URL.createObjectURL(file));
+                }}
               />
               <p className="mt-1 text-[11px] text-muted-foreground">
                 JPEG/PNG/WebP/GIF · 최대 5MB

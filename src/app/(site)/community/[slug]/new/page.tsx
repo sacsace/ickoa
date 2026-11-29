@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { PostForm } from "@/components/community/post-form";
-import { getPostsByBoard } from "@/lib/data";
+import { getBoardBySlug } from "@/lib/data";
 import { auth } from "@/lib/auth";
 import { createMetadata } from "@/lib/seo";
 
@@ -13,7 +13,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const board = await getPostsByBoard(slug);
+  const board = await getBoardBySlug(slug);
   return createMetadata({
     title: board ? `${board.name} 글쓰기` : "글쓰기",
     path: `/community/${slug}/new`,
@@ -31,7 +31,7 @@ export default async function NewPostPage({
     redirect(`/login?callbackUrl=${encodeURIComponent(`/community/${slug}/new`)}`);
   }
 
-  const board = await getPostsByBoard(slug);
+  const board = await getBoardBySlug(slug);
   if (!board) notFound();
 
   return (

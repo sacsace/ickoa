@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   });
   if (existing) {
     return NextResponse.json(
-      { error: "이미 가입된 이메일입니다. 로그인해주세요." },
+      { error: "이미 가입한 이메일 주소입니다. 로그인해 주세요." },
       { status: 409 },
     );
   }

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { firstImageSrcFromHtml, newsCoverImage } from "@/lib/sanitize-html";
 import { getAdminUser } from "@/lib/session-kind";
-import type { Role } from "@prisma/client";
+import { Prisma, type Role } from "@prisma/client";
 
 const ADMIN_ROLES: Role[] = [
   "SUPER_ADMIN",
@@ -375,18 +375,11 @@ export async function updateGuideCategory(
   });
   if (conflict) throw new Error("이미 같은 이름 또는 슬러그의 카테고리가 있습니다.");
 
-  const oldName = existing.name;
   const category = await prisma.guideCategory.update({
     where: { id },
     data: { name, nameEn, slug, order },
   });
 
-  if (oldName !== name) {
-    await prisma.guide.updateMany({
-      where: { category: oldName },
-      data: { category: name },
-    });
-  }
 
   revalidatePath("/guide");
   revalidatePath("/admin/guides");
@@ -399,10 +392,14 @@ export async function deleteGuideCategory(id: string) {
   const existing = await prisma.guideCategory.findUnique({ where: { id } });
   if (!existing) return { error: "카테고리를 찾을 수 없습니다." };
 
-  await prisma.$transaction([
-    prisma.guide.deleteMany({ where: { category: existing.name } }),
-    prisma.guideCategory.delete({ where: { id } }),
-  ]);
+  try {
+    await prisma.guideCategory.delete({ where: { id } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return { error: "이 분류에 등록된 생활 가이드가 있습니다. 가이드를 다른 분류로 옮긴 후 삭제해 주세요." };
+    }
+    throw error;
+  }
   revalidatePath("/guide");
   revalidatePath("/admin/guides");
   revalidatePath("/admin/guides/categories");
@@ -465,18 +462,11 @@ export async function updateGalleryCategory(
   });
   if (conflict) throw new Error("이미 같은 이름 또는 슬러그의 카테고리가 있습니다.");
 
-  const oldSlug = existing.slug;
   const category = await prisma.galleryCategory.update({
     where: { id },
     data: { name, nameEn, slug, order },
   });
 
-  if (oldSlug !== slug) {
-    await prisma.galleryAlbum.updateMany({
-      where: { category: oldSlug },
-      data: { category: slug },
-    });
-  }
 
   revalidatePath("/gallery");
   revalidatePath("/admin/gallery");
@@ -520,7 +510,7 @@ export async function createBoard(data: {
   });
   if (existing) throw new Error("이미 같은 이름 또는 슬러그의 게시판이 있습니다.");
 
-  const board = await prisma.board.create({ data: { name, slug, icon } });
+  const board = await prisma.board.create({ data: { name, slug, icon, order } });
   revalidatePath("/community");
   revalidatePath("/admin/boards");
   return board;
@@ -544,9 +534,10 @@ export async function updateBoard(
   });
   if (conflict) throw new Error("이미 같은 이름 또는 슬러그의 게시판이 있습니다.");
 
+  const order = Number.isFinite(data.order) ? Number(data.order) : existing.order;
   const board = await prisma.board.update({
     where: { id },
-    data: { name, slug, icon },
+    data: { name, slug, icon, order },
   });
   revalidatePath("/community");
   revalidatePath(`/community/${existing.slug}`);
@@ -813,12 +804,6 @@ export async function updateBusinessCategory(
     data: { name, nameEn, slug, order },
   });
 
-  if (existing.name !== name) {
-    await prisma.business.updateMany({
-      where: { category: existing.name },
-      data: { category: name },
-    });
-  }
 
   revalidatePath("/business");
   revalidatePath("/admin/businesses");
@@ -1008,6 +993,10 @@ export async function createBusinessesBulk(rows: BusinessBulkRow[]) {
   const errors: string[] = [];
   const seen = new Set<string>();
 
+  const registeredCategories = new Set((await prisma.businessCategory.findMany({
+    select: { name: true },
+  })).map(({ name }) => name));
+
   rows.forEach((row, index) => {
     const line = index + 2; // header + 1-based
     const name = String(row.name ?? "").trim();
@@ -1016,6 +1005,10 @@ export async function createBusinessesBulk(rows: BusinessBulkRow[]) {
     const address = String(row.address ?? "").trim();
     if (!name || !category || !region || !address) {
       errors.push(`${line}행: 기업명·업종·지역·주소는 필수입니다.`);
+      return;
+    }
+    if (!registeredCategories.has(category)) {
+      errors.push(`${line}행: 등록되지 않은 업종입니다. (${category})`);
       return;
     }
     const key = `${name.toLowerCase()}|${address.toLowerCase()}`;
@@ -1355,7 +1348,7 @@ export async function createGalleryAlbum(formData: FormData) {
 
   if (!title) throw new Error("제목을 입력해 주세요.");
 
-  let baseSlug = slugifyGallery(rawSlug || titleEn || title);
+  const baseSlug = slugifyGallery(rawSlug || titleEn || title);
   let slug = baseSlug;
   let n = 2;
   for (;;) {

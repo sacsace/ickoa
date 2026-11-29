@@ -82,9 +82,12 @@ export function MagazinePdfViewer({
       ? pageNaturalSize.width * fitScale * userZoom
       : fallbackWidth;
 
-  useEffect(() => {
+  const pageSource = JSON.stringify([file, initialPage]);
+  const [previousPageSource, setPreviousPageSource] = useState(pageSource);
+  if (pageSource !== previousPageSource) {
+    setPreviousPageSource(pageSource);
     setPage(Math.max(1, initialPage));
-  }, [initialPage, file]);
+  }
 
   useEffect(() => {
     const el = viewerRef.current;
