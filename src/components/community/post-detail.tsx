@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Heart, Flag } from "lucide-react";
@@ -26,6 +26,7 @@ type PostData = {
   comments: {
     id: string;
     content: string;
+    parentId: string | null;
     createdAt: Date;
     author: { id: string; name: string | null; image: string | null };
   }[];
@@ -45,6 +46,9 @@ export function PostDetailClient({
   const router = useRouter();
   const alert = useAlert();
   const [comment, setComment] = useState("");
+  const [replyToId, setReplyToId] = useState<string>();
+  const commentInput = useRef<HTMLInputElement>(null);
+  const commentAuthors = new Map(post.comments.map((item) => [item.id, item.author.name ?? "회원"]));
   const [likeCount, setLikeCount] = useState(post._count.likes);
   const [liked, setLiked] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -62,11 +66,12 @@ export function PostDetailClient({
     }
     startTransition(async () => {
       try {
-        await createComment(post.id, comment);
+        await createComment(post.id, comment, replyToId);
+        setReplyToId(undefined);
         setComment("");
         router.refresh();
-      } catch {
-        router.push(loginHref);
+      } catch (error) {
+        void alert({ title: "댓글을 등록하지 못했습니다.", message: error instanceof Error ? error.message : "다시 시도해 주세요.", variant: "error" });
       }
     });
   }
@@ -190,12 +195,14 @@ export function PostDetailClient({
           <h3 className="mb-3 text-sm font-bold">댓글 ({post.comments.length})</h3>
           <div className="space-y-2">
             {post.comments.map((c) => (
-              <div key={c.id} className="border border-border bg-card p-4">
+              <div id={`comment-${c.id}`} key={c.id} className="scroll-mt-20 border border-border bg-card p-4 target:border-brand">
+                {c.parentId && commentAuthors.has(c.parentId) && <a className="text-xs text-brand underline" href={`#comment-${c.parentId}`}>{commentAuthors.get(c.parentId)}님에게 답글</a>}
                 <p className="text-sm font-medium">{c.author.name}</p>
                 <p className="mt-1 text-sm text-foreground">{c.content}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {c.createdAt.toLocaleDateString("ko-KR")}
                 </p>
+                {isLoggedIn && <button type="button" className="mt-2 text-sm text-brand underline" onClick={() => { setReplyToId(c.id); commentInput.current?.focus(); }}>답글</button>}
               </div>
             ))}
             {post.comments.length === 0 && (
@@ -206,11 +213,18 @@ export function PostDetailClient({
           </div>
 
           {isLoggedIn ? (
-            <form onSubmit={handleComment} className="mt-3 flex gap-2">
+            <form onSubmit={handleComment} className="mt-3 flex flex-wrap gap-2">
+              {replyToId && <div className="flex w-full items-center gap-2 text-sm">
+                <span>{commentAuthors.get(replyToId)}님에게 답글을 작성 중입니다.</span>
+                <button type="button" className="text-brand underline" onClick={() => setReplyToId(undefined)}>취소</button>
+              </div>}
               <input
+                ref={commentInput}
+                aria-label={replyToId ? "답글" : "댓글"}
+                maxLength={3000}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="댓글을 입력하세요"
+                placeholder={replyToId ? "답글을 입력하세요" : "댓글을 입력하세요"}
                 className="h-11 flex-1 border border-border bg-card px-4 text-sm outline-none focus:border-brand"
                 required
               />

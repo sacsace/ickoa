@@ -14,7 +14,7 @@ const notoSansKr = Noto_Sans_KR({
   display: "swap",
 });
 
-export const metadata: Metadata = rootMetadata;
+export const metadata: Metadata = { ...rootMetadata, manifest: "/manifest.webmanifest" };
 
 export default function RootLayout({
   children,

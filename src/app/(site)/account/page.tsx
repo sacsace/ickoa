@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
+import { PushSettings } from "@/components/mobile/push-settings";
 import { AccountForm } from "@/components/account/account-form";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -43,6 +44,7 @@ export default async function AccountPage() {
     <>
       <PageHeader title="내 정보" subtitle="회원 정보를 확인하고 수정할 수 있습니다" />
       <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 lg:px-8">
+        {getSiteUser(session) && <PushSettings />}
         <AccountForm
           initial={{
             name: user.name ?? "",

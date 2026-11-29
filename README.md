@@ -100,3 +100,10 @@ Admin: http://localhost:3700/admin (관리자 로그인 필요)
 기존 `db push` 방식으로 만든 DB는 먼저 백업하고 복제 DB에서 현재 스키마와 기준 마이그레이션의 차이를 확인합니다. 기준과 일치하는 기존 DB에 한해 `npx prisma migrate resolve --applied 202611300001_baseline`을 한 번 실행한 뒤 `npx prisma migrate deploy`를 실행합니다. 기준과 차이가 있으면 기존 스키마 차이를 먼저 검토해야 합니다. 두 번째 마이그레이션은 누락된 분류를 생성하고, 삭제된 사용자를 가리키는 기업은 미지정 상태로 전환합니다.
 
 Razorpay 대시보드에서 `/api/donations/webhook` 경로를 등록하고 `payment.captured` 이벤트를 선택합니다. 해당 웹훅의 비밀값을 배포 환경의 `RAZORPAY_WEBHOOK_SECRET`에 설정합니다. 기존 `pending` 결제는 Razorpay 거래 내역과 대조합니다.
+
+
+## 모바일 앱과 알림
+
+휴대폰 브라우저에서 HTTPS 주소로 접속한 후 앱을 설치합니다. iPhone·iPad는 iOS·iPadOS 16.4 이상에서 홈 화면에 추가한 앱을 열고, 로그인한 뒤 **내 정보 → 모바일 알림**에서 권한을 허용합니다. Android에서는 설치 버튼이나 브라우저의 설치 메뉴를 사용할 수 있습니다.
+
+배포 전에 `npx web-push generate-vapid-keys`로 키를 한 번 생성합니다. Railway 웹 서비스에 `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT`(예: `mailto:admin@example.com`)를 설정하고 Prisma 마이그레이션을 실행합니다. 기존 기기의 구독을 유지하려면 배포마다 같은 키를 사용합니다.

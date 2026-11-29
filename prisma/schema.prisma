@@ -17,6 +17,7 @@ enum Role {
 
 model User {
   businesses    Business[]
+  pushSubscriptions PushSubscription[]
   id            String    @id @default(cuid())
   name          String?
   loginId       String?   @unique
@@ -176,6 +177,9 @@ model Post {
 }
 
 model Comment {
+  parentId String?
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies  Comment[] @relation("CommentReplies")
   id        String   @id @default(cuid())
   postId    String
   authorId  String
@@ -554,4 +558,16 @@ model ContactInquiry {
   message   String
   mailed    Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+model PushSubscription {
+  endpoint  String @id
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  p256dh    String
+  auth      String
+  locale    String @default("ko")
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

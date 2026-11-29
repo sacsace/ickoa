@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { sendMobilePush } from "@/lib/mobile-push";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import {
@@ -47,17 +49,7 @@ async function notifyPostAuthorOfComment(options: {
   const preview =
     options.commentContent.trim().slice(0, 200) +
     (options.commentContent.trim().length > 200 ? "…" : "");
-  const title = "새 댓글 알림";
   const body = `${options.commenterName}님이 「${post.title}」에 댓글을 남겼습니다.`;
-
-  await prisma.notification.create({
-    data: {
-      userId: post.authorId,
-      title,
-      body,
-      link,
-    },
-  });
 
   const authorEmail = post.author.email?.trim();
   if (!authorEmail) return;
@@ -95,34 +87,62 @@ async function notifyPostAuthorOfComment(options: {
   }
 }
 
-export async function createComment(postId: string, content: string) {
-  const session = await auth();
-  if (!session?.user) throw new Error("Unauthorized");
+export async function createComment(postId: string, content: string, replyToId?: string) {
+  const user = getSiteUser(await auth());
+  if (!user) throw new Error("로그인해 주세요.");
 
   const text = content.trim();
-  if (!text) throw new Error("댓글 내용을 입력해 주세요.");
+  if (!text || text.length > 3000) throw new Error("댓글은 1~3,000자로 입력해 주세요.");
 
-  const comment = await prisma.comment.create({
-    data: {
-      postId,
-      authorId: session.user.id,
-      content: text,
-    },
-    include: { author: { select: { id: true, name: true, image: true } } },
+  const { comment, post, recipients, link } = await prisma.$transaction(async (tx) => {
+    const post = await tx.post.findUnique({
+      where: { id: postId },
+      select: { id: true, title: true, authorId: true, board: { select: { slug: true } } },
+    });
+    if (!post) throw new Error("게시글을 찾을 수 없습니다.");
+
+    const parent = replyToId ? await tx.comment.findFirst({
+      where: { id: replyToId, postId },
+      select: { id: true, authorId: true },
+    }) : null;
+    if (replyToId && !parent) throw new Error("답글을 달 댓글을 찾을 수 없습니다.");
+
+    const comment = await tx.comment.create({
+      data: { postId, authorId: user.id, content: text, parentId: parent?.id },
+      include: { author: { select: { id: true, name: true, image: true } } },
+    });
+    const link = `/community/${post.board.slug}/${post.id}#comment-${comment.id}`;
+    const recipients = new Map<string, { title: string; englishTitle: string }>();
+    if (post.authorId !== user.id) {
+      recipients.set(post.authorId, { title: "내 글에 새 댓글이 달렸습니다.", englishTitle: "New comment on your post" });
+    }
+    if (parent && parent.authorId !== user.id) {
+      recipients.set(parent.authorId, { title: "내 댓글에 답글이 달렸습니다.", englishTitle: "New reply to your comment" });
+    }
+    if (recipients.size) {
+      await tx.notification.createMany({
+        data: [...recipients].map(([userId, { title }]) => ({
+          userId, title, link,
+          body: `${comment.author.name?.trim() || "회원"}님이 「${post.title}」에 댓글을 남겼습니다.`,
+        })),
+      });
+    }
+    return { comment, post, recipients, link };
   });
 
-  try {
-    await notifyPostAuthorOfComment({
-      postId,
-      commenterId: session.user.id,
-      commenterName: comment.author.name?.trim() || "회원",
-      commentContent: text,
-    });
-  } catch {
-    // 댓글은 유지하고 알림/메일 실패는 무시
-  }
+  after(async () => {
+    await Promise.allSettled([
+      ...[...recipients].map(([userId, titles]) => sendMobilePush(userId, link, titles.title, titles.englishTitle)),
+      notifyPostAuthorOfComment({
+        postId,
+        commenterId: user.id,
+        commenterName: comment.author.name?.trim() || "회원",
+        commentContent: text,
+      }),
+    ]);
+  });
 
-  revalidatePath(`/community`);
+  revalidatePath(`/community/${post.board.slug}/${post.id}`);
   return comment;
 }
 
