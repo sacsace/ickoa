@@ -12,13 +12,20 @@ export const metadata = createMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default async function NewsPage() {
-  const news = await getNews();
+export default async function NewsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const { type } = await searchParams;
+  const isNotice = type === "notice";
+  const news = await getNews(undefined, isNotice ? "notice" : type === "news" ? "news" : undefined);
 
   return (
     <>
-      <PageHeader title="남인도 뉴스" subtitle="경제 · 산업 · 정책 · 비자 정보" />
+      <PageHeader title={isNotice ? "공지사항" : "남인도 뉴스"} subtitle={isNotice ? undefined : "경제 · 산업 · 정책 · 비자 정보"} />
       <div className="mx-auto max-w-7xl px-4 py-12 md:px-6 lg:px-8">
+        {isNotice && news.length === 0 && <p className="text-center text-sm text-muted-foreground">등록된 공지사항이 없습니다.</p>}
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {news.map((item) => (
             <Link
