@@ -8,21 +8,22 @@ import { getGalleryAlbumPreviews } from "@/lib/gallery-data";
 import {
   getNews,
   getBoards,
+  getEvents,
   getClubs,
   getGuideCategories,
 } from "@/lib/data";
 
 /** 공개 홈 — 요청마다 DB 전체 재조회하지 않음 */
 const getHomeData = unstable_cache(async () => Promise.all([
-  getNews(6, "news"),
-  getNews(6, "notice"),
+  getNews(6),
   getBoards(8),
+  getEvents(6, true),
   getClubs(8),
   getGuideCategories(),
   getFeaturedMagazineIssue(),
   getActiveHeroSlides(),
   getGalleryAlbumPreviews(5),
-]), ["public-home-v2"], { revalidate: 60 });
+]), ["public-home-v1"], { revalidate: 60 });
 
 export const metadata = {
   ...createMetadata({
@@ -39,8 +40,8 @@ export default async function Home() {
   await connection();
   const [
     news,
-    notices,
     boards,
+    events,
     clubs,
     guideCategories,
     featuredMagazine,
@@ -52,7 +53,7 @@ export default async function Home() {
     <PortalHome
       news={news}
       boards={boards}
-      notices={notices}
+      events={events}
       clubs={clubs}
       guideCategories={guideCategories}
       magazine={featuredMagazine}

@@ -1,23 +1,11 @@
-import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { guidePublicSlug } from "@/data/guide";
 import { newsCoverImage } from "@/lib/sanitize-html";
 
-const noticeFilter: Prisma.NewsWhereInput = {
-  OR: [
-    { category: { in: ["공지", "공지사항"] } },
-    { title: { startsWith: "[공지]" } },
-    { title: { startsWith: "[공지사항]" } },
-  ],
-};
-
-export async function getNews(limit?: number, type?: "news" | "notice") {
+export async function getNews(limit?: number) {
   const rows = await prisma.news.findMany({
-    where: {
-      published: true,
-      ...(type === "notice" ? noticeFilter : type === "news" ? { NOT: noticeFilter } : {}),
-    },
+    where: { published: true },
     orderBy: { createdAt: "desc" },
     ...(limit ? { take: limit } : {}),
     select: {

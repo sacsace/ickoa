@@ -33,6 +33,16 @@ type NewsItem = {
   createdAt: Date | string;
 };
 
+type EventItem = {
+  id: string;
+  title: string;
+  date: Date | string;
+  location: string;
+  image: string | null;
+  maxAttendees: number;
+  _count: { registrations: number };
+};
+
 type Board = {
   id: string;
   slug: string;
@@ -71,7 +81,7 @@ const shortcuts = [
 
 export function PortalHome({
   news,
-  notices,
+  events,
   boards,
   clubs,
   guideCategories,
@@ -80,7 +90,7 @@ export function PortalHome({
   galleryAlbums,
 }: {
   news: NewsItem[];
-  notices: NewsItem[];
+  events: EventItem[];
   boards: Board[];
   clubs: Club[];
   guideCategories: GuideCategory[];
@@ -94,6 +104,7 @@ export function PortalHome({
   const timeZone = "Asia/Kolkata";
   const leadNews = news[0];
   const sideNews = news.slice(1, 6);
+  const upcoming = events.slice(0, 5);
   const album = galleryAlbums[0];
 
   return (
@@ -167,7 +178,7 @@ export function PortalHome({
 
         {/* News + Events */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <PortalBox title={t.news.title} href="/news?type=news">
+          <PortalBox title={t.news.title} href="/news">
             {leadNews && (
               <Link
                 href={`/news/${leadNews.id}`}
@@ -222,25 +233,34 @@ export function PortalHome({
             </ul>
           </PortalBox>
 
-          <PortalBox title={isKo ? "공지사항" : "Announcements"} href="/news?type=notice">
+          <PortalBox title={t.events.title} href="/events">
             <ul>
-              {notices.map((item) => (
-                <li key={item.id}>
-                  <Link href={`/news/${item.id}`} className="portal-list-item">
-                    <span className="line-clamp-2 flex-1 text-[13px] font-medium group-hover:text-brand">{item.title}</span>
+              {upcoming.map((event) => (
+                <li key={event.id}>
+                  <Link href={`/events/${event.id}`} className="portal-list-item">
+                    <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-[3px] bg-accent text-brand">
+                      <span className="text-[10px] font-semibold leading-none">
+                        {new Date(event.date).toLocaleDateString(dateLocale, { month: "short", timeZone })}
+                      </span>
+                      <span className="text-base font-bold leading-none">
+                        {new Date(event.date).toLocaleDateString(dateLocale, { day: "numeric", timeZone })}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-1 text-[13px] font-bold">{event.title}</p>
+                      <p className="mt-0.5 line-clamp-1 text-[12px] text-muted-foreground">
+                        {event.location}
+                      </p>
+                    </div>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {new Date(item.createdAt).toLocaleDateString(dateLocale, {
-                        timeZone,
-                        month: "2-digit",
-                        day: "2-digit",
-                      })}
+                      {event._count.registrations}/{event.maxAttendees}
                     </span>
                   </Link>
                 </li>
               ))}
-              {notices.length === 0 && (
+              {upcoming.length === 0 && (
                 <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  {isKo ? "등록된 공지사항이 없습니다." : "No announcements have been posted yet."}
+                  {isKo ? "예정된 행사가 없습니다." : "No upcoming events."}
                 </li>
               )}
             </ul>

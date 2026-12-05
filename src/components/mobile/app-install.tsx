@@ -1,151 +1,63 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { Smartphone } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocale } from "@/components/providers/locale-provider";
-import { Button } from "@/components/ui/button";
 
 type InstallPrompt = Event & { prompt: () => Promise<{ outcome: string }> };
-type Platform = "ios" | "android";
-const dismissedKey = "kaic-app-install-dismissed";
-
-function getPhonePlatform(userAgent: string): Platform | undefined {
-  if (/\b(?:iPhone|iPod)\b/.test(userAgent)) return "ios";
-  if (/\bAndroid\b/.test(userAgent) && /\bMobile\b/.test(userAgent)) return "android";
-}
-
-function wasDismissed() {
-  try {
-    return sessionStorage.getItem(dismissedKey) === "1";
-  } catch {
-    return false;
-  }
-}
 
 export function AppInstall() {
   const { locale } = useLocale();
   const ko = locale === "ko";
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
   const [prompt, setPrompt] = useState<InstallPrompt>();
-  const [platform, setPlatform] = useState<Platform>();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState<"ios" | "android">();
+  const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)");
+    const detect = () => {
+      const installed = standalone.matches || (navigator as Navigator & { standalone?: boolean }).standalone;
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      setManual(installed ? undefined : ios ? "ios" : /Android/.test(navigator.userAgent) ? "android" : undefined);
+    };
+    const offer = (event: Event) => {
+      event.preventDefault();
+      setPrompt(event as InstallPrompt);
+    };
+    const installed = () => { setPrompt(undefined); setManual(undefined); };
+    detect();
+    window.addEventListener("beforeinstallprompt", offer);
+    window.addEventListener("appinstalled", installed);
+    standalone.addEventListener("change", detect);
     if ("serviceWorker" in navigator) {
       void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
-
-    const mobilePlatform = getPhonePlatform(navigator.userAgent);
-    if (!mobilePlatform) return;
-
-    const appMode = window.matchMedia(
-      "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)",
-    );
-    let installed = false;
-
-    function isAppWindow() {
-      return appMode.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    }
-
-    function detect() {
-      const eligible = !installed && !isAppWindow();
-      setPlatform(eligible ? mobilePlatform : undefined);
-      setOpen(eligible && !wasDismissed());
-    }
-
-    function offer(event: Event) {
-      if (installed || isAppWindow()) return;
-      event.preventDefault();
-      setPrompt(event as InstallPrompt);
-    }
-
-    function onInstalled() {
-      installed = true;
-      setPrompt(undefined);
-      setPlatform(undefined);
-      setOpen(false);
-    }
-
-    detect();
-    window.addEventListener("beforeinstallprompt", offer);
-    window.addEventListener("appinstalled", onInstalled);
-    appMode.addEventListener("change", detect);
     return () => {
       window.removeEventListener("beforeinstallprompt", offer);
-      window.removeEventListener("appinstalled", onInstalled);
-      appMode.removeEventListener("change", detect);
+      window.removeEventListener("appinstalled", installed);
+      standalone.removeEventListener("change", detect);
     };
   }, []);
 
-  useEffect(() => {
-    const panel = dialog.current;
-    if (open && panel && !panel.open) panel.showModal();
-    if (!open && panel?.open) panel.close();
-  }, [open, platform]);
-
-  function dismiss() {
-    try {
-      sessionStorage.setItem(dismissedKey, "1");
-    } catch {
-      // The current page can still close the dialog when storage is unavailable.
-    }
-    setOpen(false);
-  }
-
-  async function install() {
-    if (!prompt) return;
-    setBusy(true);
-    try {
-      const { outcome } = await prompt.prompt();
-      if (outcome === "accepted") {
-        dismiss();
-        setPlatform(undefined);
-      }
-    } catch {
-      // The manual instructions become available after clearing the native prompt.
-    } finally {
-      setBusy(false);
-      setPrompt(undefined);
-    }
-  }
-
-  if (!platform) return null;
-
+  if (!prompt && !manual) return null;
   return (
-    <>
-      <div className="border-b border-border bg-card px-4 py-2 text-center text-sm">
-        <button type="button" className="font-medium text-brand underline" onClick={() => setOpen(true)}>
-          {ko ? "앱 설치" : "Install app"}
-        </button>
-      </div>
-      <dialog
-        ref={dialog}
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        onCancel={(event) => { event.preventDefault(); dismiss(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl backdrop:bg-black/50"
-      >
-        <Smartphone aria-hidden="true" className="mb-3 h-6 w-6 text-brand" />
-        <h2 id={titleId} className="text-lg font-bold">{ko ? "첸나이 한인회 앱 설치" : "Install the KAIC app"}</h2>
-        <p id={descriptionId} className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {ko ? "홈 화면에서 바로 열고, 내 글이나 댓글에 답글이 달리면 알림을 받아 보세요."
-            : "Open the site from your Home Screen and get notified about comments and replies."}
-        </p>
-        {!prompt && (
-          <p className="mt-3 rounded-lg bg-muted p-3 text-sm leading-relaxed">
-            {platform === "ios"
-              ? ko ? "Safari에서 공유 버튼을 누른 후 ‘홈 화면에 추가’를 선택하세요." : "In Safari, tap Share, then Add to Home Screen."
-              : ko ? "브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요." : "In your browser menu, select Install app or Add to Home screen."}
-          </p>
-        )}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={dismiss}>{ko ? "나중에" : "Not now"}</Button>
-          {prompt && <Button type="button" disabled={busy} onClick={() => void install()}>{ko ? "앱 설치" : "Install app"}</Button>}
-        </div>
-      </dialog>
-    </>
+    <aside className="flex flex-wrap items-center justify-center gap-2 border-b border-border bg-card px-4 py-2 text-sm">
+      <button type="button" className="font-medium text-brand underline" onClick={async () => {
+        if (!prompt) { setShowHelp((value) => !value); return; }
+        try {
+          const { outcome } = await prompt.prompt();
+          if (outcome === "accepted") setManual(undefined);
+        } catch {
+          setShowHelp(true);
+        } finally {
+          setPrompt(undefined);
+        }
+      }}>{ko ? "앱 설치" : "Install app"}</button>
+      {showHelp && manual && <p className="text-muted-foreground">
+        {manual === "ios"
+          ? ko ? "Safari에서 공유 버튼을 누른 후 ‘홈 화면에 추가’를 선택하세요." : "In Safari, tap Share, then Add to Home Screen."
+          : ko ? "브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요." : "In your browser menu, select Install app or Add to Home screen."}
+      </p>}
+    </aside>
   );
 }
