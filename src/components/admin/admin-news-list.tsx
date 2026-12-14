@@ -94,8 +94,8 @@ export function AdminNewsList({ type, news }: { type: NewsType; news: NewsItem[]
               <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">
                 지역
               </th>
-              <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">
-                등록일
+              <th aria-sort="descending" className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">
+                등록일{isNotice && <span aria-hidden="true"> ↓</span>}
               </th>
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">
                 관리

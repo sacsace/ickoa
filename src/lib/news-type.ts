@@ -3,6 +3,11 @@ import type { Prisma } from "@prisma/client";
 export const NOTICE_CATEGORY = "공지사항";
 export const HOME_NOTICE_LIMIT = 6;
 
+export const newsDateOrder: Prisma.NewsOrderByWithRelationInput[] = [
+  { createdAt: "desc" },
+  { id: "desc" },
+];
+
 export const newsSections = {
   notice: { href: "/admin/notices", label: NOTICE_CATEGORY },
   news: { href: "/admin/news", label: "뉴스" },

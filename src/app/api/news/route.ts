@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { HOME_CACHE_TAG } from "@/lib/home-cache";
+import { newsDateOrder } from "@/lib/news-type";
 import { prisma } from "@/lib/prisma";
 import { adminHasRole } from "@/lib/session-kind";
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
       ...(category ? { category } : {}),
       ...(region ? { region } : {}),
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: newsDateOrder,
   });
 
   return NextResponse.json(news);

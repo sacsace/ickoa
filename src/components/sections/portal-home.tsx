@@ -24,6 +24,7 @@ import type { HeroSlideData } from "@/data/hero";
 import type { GalleryAlbum } from "@/data/gallery";
 import { magazineMeta, type MagazineIssue } from "@/data/dynamic-korean";
 import { guideCategoryPath, guideDisplayName } from "@/data/guide";
+import { noticeDateInput } from "@/lib/notice-date";
 
 type NewsItem = {
   id: string;
@@ -229,8 +230,9 @@ export function PortalHome({
             title={isKo ? "공지사항" : "Announcements"}
             href="/news?type=notice"
             moreLabel={isKo ? "더보기" : "View all"}
+            className="portal-notices"
           >
-            <ul className="divide-y divide-border">
+            <ul>
               {notices.map((notice) => (
                 <li key={notice.id}>
                   <Link
@@ -241,7 +243,7 @@ export function PortalHome({
                       {notice.title}
                     </span>
                     <time
-                      dateTime={new Date(notice.createdAt).toISOString()}
+                      dateTime={noticeDateInput(notice.createdAt)}
                       className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
                     >
                       {new Date(notice.createdAt).toLocaleDateString(dateLocale, {

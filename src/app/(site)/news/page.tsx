@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { PageHeader } from "@/components/ui/page-header";
 import { getNews, getNoticeHeadlines } from "@/lib/data";
+import { formatNoticeDate, noticeDateInput } from "@/lib/notice-date";
 import { createMetadata } from "@/lib/seo";
 
 type NewsPageProps = { searchParams: Promise<{ type?: string }> };
@@ -25,12 +26,6 @@ export async function generateMetadata({ searchParams }: NewsPageProps) {
 export const dynamic = "force-dynamic";
 
 const noticeColumns = "md:grid md:grid-cols-[5rem_minmax(0,1fr)_9rem_9rem] md:items-center md:gap-x-4";
-const noticeDate = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Kolkata",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 async function NoticeList() {
   const notices = await getNoticeHeadlines();
@@ -71,8 +66,8 @@ async function NoticeList() {
                       {notice.title}
                     </span>
                     <span className="min-w-0 break-words">{notice.region}</span>
-                    <time dateTime={notice.createdAt.toISOString()} className="whitespace-nowrap tabular-nums">
-                      {noticeDate.format(notice.createdAt)}
+                    <time dateTime={noticeDateInput(notice.createdAt)} className="whitespace-nowrap tabular-nums">
+                      {formatNoticeDate(notice.createdAt)}
                     </time>
                   </Link>
                 </li>

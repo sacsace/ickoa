@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { parseEventDate } from "@/lib/event-time";
 import { revalidateHome } from "@/lib/home-cache";
 import { newsSections, NOTICE_CATEGORY } from "@/lib/news-type";
+import { applyNoticeDate } from "@/lib/notice-date";
 import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
@@ -35,9 +36,9 @@ type NewsInput = {
   content: string;
   region: string;
   image?: string;
-} & ({ type: "notice" } | { type?: "news"; category: string });
+} & ({ type: "notice"; noticeDate?: string } | { type?: "news"; category: string });
 
-function newsData(data: NewsInput) {
+function newsData(data: NewsInput, originalDate?: Date) {
   const title = data.title.trim();
   const content = data.content.trim();
   if (!title || !content) throw new Error("제목과 내용을 입력해 주세요.");
@@ -46,6 +47,9 @@ function newsData(data: NewsInput) {
     title,
     content,
     category: data.type === "notice" ? NOTICE_CATEGORY : data.category.trim() || "일반",
+    ...(data.type === "notice" && data.noticeDate !== undefined
+      ? { createdAt: applyNoticeDate(data.noticeDate, originalDate) }
+      : {}),
     region: data.region.trim() || "Chennai",
     image: newsCoverImage({ image: data.image, content }) ?? null,
   };
@@ -71,7 +75,10 @@ export async function createNews(data: NewsInput) {
 
 export async function updateNews(id: string, data: NewsInput) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const news = await prisma.news.update({ where: { id }, data: newsData(data) });
+  const original = data.type === "notice" && data.noticeDate !== undefined
+    ? await prisma.news.findUniqueOrThrow({ where: { id }, select: { createdAt: true } })
+    : null;
+  const news = await prisma.news.update({ where: { id }, data: newsData(data, original?.createdAt) });
   revalidateNews(id);
   return news;
 }

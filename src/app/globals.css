@@ -154,6 +154,11 @@ body {
   background: var(--muted);
 }
 
+.portal-notices .portal-box-title,
+.portal-notices .portal-list-item {
+  border-bottom: 0;
+}
+
 .community-card,
 .hub-card {
   border: 1px solid var(--border);

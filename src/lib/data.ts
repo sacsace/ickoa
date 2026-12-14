@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { newsFilter, type NewsType } from "@/lib/news-type";
+import { newsDateOrder, newsFilter, type NewsType } from "@/lib/news-type";
 import { prisma } from "@/lib/prisma";
 import { guidePublicSlug } from "@/data/guide";
 import { newsCoverImage } from "@/lib/sanitize-html";
@@ -7,7 +7,7 @@ import { newsCoverImage } from "@/lib/sanitize-html";
 export async function getNews(limit?: number, type?: NewsType) {
   const rows = await prisma.news.findMany({
     where: { published: true, ...newsFilter(type) },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: newsDateOrder,
     ...(limit ? { take: limit } : {}),
     select: {
       id: true,
@@ -29,7 +29,7 @@ export async function getNews(limit?: number, type?: NewsType) {
 export async function getNoticeHeadlines(limit?: number) {
   return prisma.news.findMany({
     where: { published: true, ...newsFilter("notice") },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: newsDateOrder,
     take: limit,
     select: { id: true, title: true, region: true, createdAt: true },
   });

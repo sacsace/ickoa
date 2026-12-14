@@ -5,6 +5,7 @@ import { RichHtmlBody } from "@/components/ui/rich-html-body";
 import { ShareBar } from "@/components/ui/share-bar";
 import { prisma } from "@/lib/prisma";
 import { newsTypeOf } from "@/lib/news-type";
+import { formatNoticeDate, noticeDateInput } from "@/lib/notice-date";
 import { firstImageSrcFromHtml, plainTextFromHtml } from "@/lib/sanitize-html";
 import { createMetadata, truncateDescription } from "@/lib/seo";
 
@@ -50,11 +51,16 @@ export default async function NewsDetailPage({
       />
       <article className="mx-auto max-w-[1356px] px-4 py-8 md:px-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-muted px-3 py-1 text-xs text-muted-foreground">
               {isNotice ? "공지사항" : news.category}
             </span>
             <span className="text-xs text-muted-foreground">{news.region}</span>
+            {isNotice && (
+              <time dateTime={noticeDateInput(news.createdAt)} className="text-xs tabular-nums text-muted-foreground">
+                {formatNoticeDate(news.createdAt)}
+              </time>
+            )}
           </div>
           <ShareBar title={news.title} path={`/news/${news.id}`} imageSrc={downloadSrc} />
         </div>

@@ -9,6 +9,20 @@ import test from "node:test";
 
 const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
+const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
+
+test("Notice dates follow Chennai midnight and preserve the original time of day", () => {
+  const midnight = new Date("2026-12-31T18:30:00.123Z");
+  assert.equal(noticeDateInput(midnight), "2027-01-01");
+  assert.equal(noticeDateInput("2026-12-31T18:29:59.999Z"), "2026-12-31");
+  assert.deepEqual(applyNoticeDate("2027-01-01", midnight), midnight);
+  const leapDay = applyNoticeDate("2024-02-29", midnight);
+  assert.equal(leapDay.toISOString(), "2024-02-28T18:30:00.123Z");
+  assert.equal(noticeDateInput(leapDay), "2024-02-29");
+  for (const value of ["", null, "0000-01-01", "2026-02-29", "2027-13-01", "2027-01-01T00:00Z"]) {
+    assert.throws(() => applyNoticeDate(value), /등록일/);
+  }
+});
 
 test("App install guidance targets phone browsers, not desktop or tablet browsers", () => {
   const { getPhonePlatform } = require("@/components/mobile/app-install");
@@ -210,6 +224,36 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     for (const path of ["/", "/news", "/admin", "/admin/notices", "/admin/news"]) {
       assert.equal(paths.filter((value) => value === path).length, 3);
     }
+  });
+
+  await t.test("Changing a notice date reorders admin, home and public lists before limiting results", async (t) => {
+    const { getNoticeHeadlines } = require("@/lib/data");
+    const { getAdminNews, getAdminNewsForEdit } = require("@/lib/admin-news");
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const { default: NewsDetail } = require("@/app/(site)/news/[id]/page");
+    const input = { type: "notice", content: "본문", region: "Chennai", title: "안내" };
+    const ids = [];
+    t.after(() => prisma.news.deleteMany({ where: { id: { in: ids } } }));
+    for (const noticeDate of ["2026-12-20", "2026-12-01", "2026-12-10"]) {
+      const post = await admin.createNews({ ...input, noticeDate });
+      ids.push(post.id);
+      assert.equal(noticeDateInput(post.createdAt), noticeDate);
+    }
+    const assertOrder = async (expected) => {
+      assert.deepEqual((await getAdminNews("notice")).map((n) => n.id), expected);
+      assert.deepEqual((await getNoticeHeadlines()).map((n) => n.id), expected);
+      assert.deepEqual((await getNoticeHeadlines(2)).map((n) => n.id), expected.slice(0, 2));
+    };
+    await assertOrder([ids[0], ids[2], ids[1]]);
+    const edited = await admin.updateNews(ids[1], { ...input, noticeDate: "2027-01-23" });
+    await assertOrder([ids[1], ids[0], ids[2]]);
+    assert.equal(noticeDateInput((await getAdminNewsForEdit(ids[1], "notice")).createdAt), "2027-01-23");
+    const detail = await NewsDetail({ params: Promise.resolve({ id: ids[1] }) });
+    assert.match(renderToStaticMarkup(detail), /dateTime="2027-01-23"/i);
+    await assert.rejects(admin.updateNews(ids[1], { ...input, noticeDate: "2027-02-30" }), /등록일/);
+    const textOnly = await admin.updateNews(ids[1], { ...input, title: "변경 안내" });
+    assert.deepEqual(textOnly.createdAt, edited.createdAt);
+    await assertOrder([ids[1], ids[0], ids[2]]);
   });
 
   await t.test("A resized notice image keeps its width and is not repeated as a cover", async (t) => {

@@ -1,11 +1,11 @@
 import { notFound, redirect } from "next/navigation";
-import { newsFilter, newsSections, newsTypeOf, type NewsType } from "@/lib/news-type";
+import { newsDateOrder, newsFilter, newsSections, newsTypeOf, type NewsType } from "@/lib/news-type";
 import { prisma } from "@/lib/prisma";
 
 export function getAdminNews(type: NewsType) {
   return prisma.news.findMany({
     where: newsFilter(type),
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: newsDateOrder,
     select: { id: true, title: true, category: true, region: true, createdAt: true, published: true },
   });
 }
