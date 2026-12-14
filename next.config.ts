@@ -3,14 +3,18 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
+// Admin requests pass through the proxy before reaching the action. Leave
+// room for multipart fields around a 25 MiB cover. PDFs use smaller parts.
+const adminBodyLimit = "26mb";
 
 const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
   experimental: {
+    proxyClientMaxBodySize: adminBodyLimit,
     serverActions: {
-      bodySizeLimit: "25mb",
+      bodySizeLimit: adminBodyLimit,
     },
   },
   // Serve uploaded media from volume before public/ static 404s.

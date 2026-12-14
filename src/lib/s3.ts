@@ -3,7 +3,9 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
-import { writeFile, mkdir } from "fs/promises";
+import { randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { copyFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
 
 const s3Configured =
@@ -73,6 +75,24 @@ export async function uploadMagazineFile(
   mimeType: string,
 ): Promise<string> {
   return uploadToFolder(buffer, filename, mimeType, "magazine");
+}
+
+/** Keep large PDFs off the JS heap when promoting a completed upload. */
+export async function storeMagazinePdf(source: string, size: number, filename: string) {
+  const stem = filename.replace(/\.pdf$/i, "").replace(/[^\w.-]/g, "_").slice(0, 120);
+  const name = `${randomUUID()}-${stem || "issue"}.pdf`;
+  const key = `magazine/${name}`;
+  if (s3) {
+    await s3.send(new PutObjectCommand({
+      Bucket: process.env.AWS_S3_BUCKET!, Key: key, ContentType: "application/pdf",
+      Body: createReadStream(source), ContentLength: size,
+    }));
+    return `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION ?? "ap-south-1"}.amazonaws.com/${key}`;
+  }
+  const dir = path.join(getUploadRoot(), "magazine");
+  await mkdir(dir, { recursive: true });
+  await copyFile(source, path.join(dir, name));
+  return `/${key}`;
 }
 
 export async function uploadHeroFile(

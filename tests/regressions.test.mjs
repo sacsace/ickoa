@@ -476,6 +476,68 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal((await magazine.getPublishedMagazineIssues())[0].pdfUrl, "/test.pdf");
   });
 
+  await t.test("Admins can save a split PDF with an independent cover and read the full file", async (t) => {
+    const { isS3Enabled } = require("@/lib/s3");
+    if (isS3Enabled()) return t.skip("Only run against local upload storage");
+    const { MAX_PDF_BYTES, PDF_PART_BYTES } = require("@/lib/magazine-size");
+    const { sendMagazinePdf } = require("@/lib/send-magazine-pdf");
+    const { appendMagazinePart, finishMagazinePdf } = require("@/lib/magazine-upload");
+    const { GET } = require("@/app/api/magazine/[file]/route");
+    const previous = process.env.UPLOAD_ROOT;
+    const root = mkdtempSync(join(tmpdir(), "ickoa-large-pdf-"));
+    process.env.UPLOAD_ROOT = root;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    });
+    const id = randomUUID();
+    const chunk = new File(["%PDF-1.7"], "sample.pdf");
+    assert.equal(MAX_PDF_BYTES, 200 * 1024 * 1024);
+    await assert.rejects(appendMagazinePart(user.id, id, MAX_PDF_BYTES + 1, 0, chunk));
+    await assert.rejects(appendMagazinePart(user.id, id, chunk.size, 1, chunk));
+    await assert.rejects(appendMagazinePart(user.id, id, 3, 0, new File(["bad"], "bad.pdf")));
+    const size = PDF_PART_BYTES + 13;
+    const bytes = Buffer.alloc(PDF_PART_BYTES, 32);
+    bytes.write("%PDF-1.7");
+    const first = new File([bytes], "first");
+    const form = new FormData();
+    form.set("pdfId", id);
+    form.set("pdfSize", String(size));
+    await appendMagazinePart(user.id, id, size, 0, first);
+    await assert.rejects(finishMagazinePdf(user.id, form), /Incomplete/);
+    const next = new File(["1234567890123"], "next");
+    await assert.rejects(appendMagazinePart("other", id, size, PDF_PART_BYTES, next));
+    await appendMagazinePart(user.id, id, size, PDF_PART_BYTES, next);
+    await finishMagazinePdf(user.id, form);
+    await assert.rejects(finishMagazinePdf(user.id, form));
+
+    const total = process.env.TEST_FULL_PDF ? MAX_PDF_BYTES : size;
+    const blank = new Blob([Buffer.alloc(PDF_PART_BYTES, 65)]);
+    const parts = [first];
+    for (let offset = PDF_PART_BYTES; offset < total; offset += PDF_PART_BYTES) {
+      parts.push(blank.slice(0, total - offset));
+    }
+    const pdf = new File(parts, "issue.pdf", { type: "application/pdf" });
+    const progress = [];
+    assert.equal(await sendMagazinePdf(pdf, form, (value) => progress.push(value)), undefined);
+    assert.equal(progress.length, Math.ceil(total / PDF_PART_BYTES) + 1);
+    assert.equal(progress.at(-1), 100);
+    assert.equal(form.has("pdf"), false);
+    form.set("volume", "89");
+    form.set("publishedAt", "2026-12");
+    form.set("cover", new File(["cover"], "cover.png", { type: "image/png" }));
+    const saved = await admin.createMagazineIssue(form);
+    t.after(() => prisma.magazineIssue.delete({ where: { id: saved.id } }));
+    assert.match(saved.coverImage, /\.png$/);
+    const response = await GET(new Request("http://localhost" + saved.pdfUrl, {
+      headers: { range: "bytes=-8" },
+    }), { params: Promise.resolve({ file: saved.pdfUrl.split("/").pop() }) });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-range"), `bytes ${total - 8}-${total - 1}/${total}`);
+    assert.equal(await response.text(), "AAAAAAAA");
+  });
+
   await t.test("A PDF-only issue needs no default image and is readable immediately after upload", async (t) => {
     const { isS3Enabled } = require("@/lib/s3");
     if (isS3Enabled()) return t.skip("Only run against local upload storage");

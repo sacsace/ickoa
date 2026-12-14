@@ -9,12 +9,15 @@ import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { AdminFileUpload } from "@/components/admin/admin-file-upload";
 import { Button } from "@/components/ui/button";
 import { createMagazineIssue } from "@/actions/admin";
+import { sendMagazinePdf } from "@/lib/send-magazine-pdf";
+import { MAX_COVER_BYTES } from "@/lib/magazine-size";
 import { magazineMeta } from "@/data/dynamic-korean";
 
 export function AdminMagazineForm() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
   const [form, setForm] = useState({
     volume: "",
     publishedAt: "",
@@ -40,17 +43,25 @@ export function AdminMagazineForm() {
     fd.set("subtitle", form.subtitle);
     fd.set("editorNote", form.editorNote);
     fd.set("coverUrl", form.coverUrl);
-    fd.set("pdf", pdfFile);
     const coverInput = document.querySelector<HTMLInputElement>('input[name="cover"]');
-    if (coverInput?.files?.[0]) fd.set("cover", coverInput.files[0]);
+    const cover = coverInput?.files?.[0];
+    if (cover && cover.size > MAX_COVER_BYTES) {
+      setError("표지 이미지는 최대 25MB까지 등록할 수 있습니다.");
+      return;
+    }
+    if (cover) fd.set("cover", cover);
 
     startTransition(async () => {
       try {
+        const message = await sendMagazinePdf(pdfFile, fd, setProgress);
+        if (message) return setError(message);
         const issue = await createMagazineIssue(fd);
         router.push(`/admin/magazine/${issue.id}`);
         router.refresh();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "등록에 실패했습니다.");
+      } catch {
+        setError("회보를 등록하지 못했습니다. 호수와 파일을 확인하고 다시 시도해 주세요.");
+      } finally {
+        setProgress(null);
       }
     });
   }
@@ -108,7 +119,7 @@ export function AdminMagazineForm() {
               {pdfFile?.name ?? "선택한 파일 없음"}
             </span>
           </div>
-          <p id="magazine-pdf-hint" className="mt-1 text-xs text-muted-foreground">최대 25MB · PDF 형식</p>
+          <p id="magazine-pdf-hint" className="mt-1 text-xs text-muted-foreground">최대 200MB · PDF 형식</p>
         </div>
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">표지 이미지 (선택)</label>
@@ -120,7 +131,7 @@ export function AdminMagazineForm() {
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2">
-          <Button type="submit" disabled={isPending}>{isPending ? "업로드 중..." : "등록"}</Button>
+          <Button type="submit" disabled={isPending}>{progress !== null && progress < 100 ? `PDF 전송 중 ${progress}%` : isPending ? "저장 중…" : "등록"}</Button>
           <Link href="/admin/magazine"><Button type="button" size="sm" variant="outline">취소</Button></Link>
         </div>
       </form>

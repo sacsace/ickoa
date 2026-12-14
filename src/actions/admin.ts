@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { appendMagazinePart, finishMagazinePdf } from "@/lib/magazine-upload";
+import { MAX_COVER_BYTES } from "@/lib/magazine-size";
 import { magazineMeta } from "@/data/dynamic-korean";
 import { auth } from "@/lib/auth";
 import { parseEventDate } from "@/lib/event-time";
@@ -1064,8 +1066,20 @@ export async function deletePost(postId: string) {
   revalidatePath(`/admin/posts/${postId}`);
 }
 
+export async function uploadMagazinePart(id: string, size: number, offset: number, data: FormData) {
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const part = data.get("part");
+  if (!(part instanceof File)) return "PDF 파일을 선택해 주세요.";
+  try {
+    await appendMagazinePart(session.user.id, id, size, offset, part);
+    return null;
+  } catch {
+    return "PDF 전송이 중단되었습니다. 파일을 확인하고 다시 시도해 주세요.";
+  }
+}
+
 export async function createMagazineIssue(formData: FormData) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
 
   const volume = parseInt(String(formData.get("volume")), 10);
   const publishedAt = String(formData.get("publishedAt") ?? "").trim();
@@ -1082,22 +1096,31 @@ export async function createMagazineIssue(formData: FormData) {
   if (!publishedAt) {
     throw new Error("발행일(YYYY-MM)을 입력해 주세요.");
   }
-  if (!pdfFile || pdfFile.size === 0) {
+  const stagedPdf = formData.has("pdfId");
+  if (!stagedPdf && (!pdfFile || pdfFile.size === 0)) {
     throw new Error("PDF 파일을 선택해 주세요.");
   }
-  if (pdfFile.type !== "application/pdf") {
+  if (!stagedPdf && pdfFile?.type !== "application/pdf") {
     throw new Error("PDF 파일만 업로드할 수 있습니다.");
   }
 
+  if (coverFile && coverFile.size > MAX_COVER_BYTES) throw new Error("표지 이미지는 최대 25MB까지 등록할 수 있습니다.");
   const existing = await prisma.magazineIssue.findUnique({ where: { volume } });
   if (existing) {
     throw new Error(`Vol.${volume}은(는) 이미 등록되어 있습니다.`);
   }
 
   const { uploadMagazineFile } = await import("@/lib/s3");
-  const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
-  const pdfName = /\.pdf$/i.test(pdfFile.name) ? pdfFile.name : `${pdfFile.name}.pdf`;
-  const pdfUrl = await uploadMagazineFile(pdfBuffer, pdfName, pdfFile.type);
+  let pdfUrl: string;
+  if (stagedPdf) {
+    pdfUrl = await finishMagazinePdf(session.user.id, formData);
+  } else if (pdfFile) {
+    const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
+    const pdfName = /\.pdf$/i.test(pdfFile.name) ? pdfFile.name : pdfFile.name + ".pdf";
+    pdfUrl = await uploadMagazineFile(pdfBuffer, pdfName, pdfFile.type);
+  } else {
+    throw new Error("PDF 파일을 선택해 주세요.");
+  }
 
   let coverImage = coverUrlInput;
   if (coverFile && coverFile.size > 0) {
