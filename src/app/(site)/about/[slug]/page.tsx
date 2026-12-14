@@ -8,6 +8,9 @@ import { RichHtmlBody } from "@/components/ui/rich-html-body";
 import { createMetadata } from "@/lib/seo";
 import { ensureAboutDefaults } from "@/lib/about-defaults";
 import { prisma } from "@/lib/prisma";
+import { plainTextFromHtml } from "@/lib/sanitize-html";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 
 const REGISTRATION_DOCS = [
   {
@@ -75,14 +78,18 @@ export async function generateMetadata({
 
 export default async function AboutSubPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<ListParams>;
 }) {
   const { slug } = await params;
+  const query = listQuery(await searchParams);
   await connection();
   await ensureAboutDefaults();
 
   if (slug === "registration") {
+    const documents = REGISTRATION_DOCS.filter((doc) => matchesQuery(query, doc.title, doc.description));
     return (
       <>
         <PageHeader
@@ -97,7 +104,10 @@ export default async function AboutSubPage({
               이미지를 클릭하면 크게 볼 수 있습니다.
             </p>
             <div className="mt-6">
-              <RegistrationDocsGallery docs={[...REGISTRATION_DOCS]} />
+              <ListSearch query={query} count={documents.length} placeholder="등록 문서 제목, 설명 검색" />
+              {documents.length ? (
+                <RegistrationDocsGallery key={query} docs={documents} />
+              ) : <p className="text-muted-foreground">검색 결과가 없습니다.</p>}
             </div>
           </section>
         </div>
@@ -106,16 +116,18 @@ export default async function AboutSubPage({
   }
 
   if (slug === "bylaws") {
-    const docs = await prisma.aboutDocument.findMany({
+    const allDocs = await prisma.aboutDocument.findMany({
       where: { kind: "bylaws", published: true },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
     });
+    const docs = allDocs.filter((doc) => !query || matchesQuery(query, doc.title, plainTextFromHtml(doc.content)));
     return (
       <>
         <PageHeader title="정관" backHref="/about" />
         <div className="mx-auto w-full max-w-[1356px] px-4 py-8 md:px-6 md:py-10">
+          <ListSearch query={query} count={docs.length} placeholder="정관 제목, 내용 검색" />
           {docs.length === 0 ? (
-            <p className="text-muted-foreground">등록된 정관이 없습니다.</p>
+            <p className="text-muted-foreground">{query ? "검색 결과가 없습니다." : "등록된 정관이 없습니다."}</p>
           ) : (
             <div className="divide-y divide-border border border-border bg-card">
               {docs.map((doc) => (
@@ -139,15 +151,19 @@ export default async function AboutSubPage({
   }
 
   if (slug === "history") {
-    const entries = await prisma.historyEntry.findMany({
+    const history = await prisma.historyEntry.findMany({
       orderBy: [{ order: "asc" }, { year: "asc" }],
     });
+    const entries = history.filter((item) =>
+      !query || matchesQuery(query, item.year, item.title, plainTextFromHtml(item.description ?? "")),
+    );
     return (
       <>
         <PageHeader title="연혁" backHref="/about" />
         <div className="mx-auto w-full max-w-[1356px] px-4 py-8 md:px-6 md:py-10">
+          <ListSearch query={query} count={entries.length} placeholder="연도, 제목, 내용 검색" />
           {entries.length === 0 ? (
-            <p className="text-muted-foreground">등록된 연혁이 없습니다.</p>
+            <p className="text-muted-foreground">{query ? "검색 결과가 없습니다." : "등록된 연혁이 없습니다."}</p>
           ) : (
             <ol className="relative">
               {entries.map((entry, index) => {
@@ -210,16 +226,18 @@ export default async function AboutSubPage({
   }
 
   if (slug === "leadership") {
-    const members = await prisma.leadershipMember.findMany({
+    const leaders = await prisma.leadershipMember.findMany({
       where: { published: true },
       orderBy: [{ level: "asc" }, { order: "asc" }, { createdAt: "asc" }],
     });
+    const members = leaders.filter((member) => matchesQuery(query, member.name, member.nameEn, member.role));
     return (
       <>
         <PageHeader title="회장단" backHref="/about" />
         <div className="mx-auto w-full max-w-[1356px] px-4 py-8 md:px-6 md:py-10">
+          <ListSearch query={query} count={members.length} placeholder="회장단 이름, 직책 검색" />
           {members.length === 0 ? (
-            <p className="text-muted-foreground">등록된 회장단이 없습니다.</p>
+            <p className="text-muted-foreground">{query ? "검색 결과가 없습니다." : "등록된 회장단이 없습니다."}</p>
           ) : (
             <LeadershipOrgChart members={members} />
           )}
@@ -346,11 +364,15 @@ export default async function AboutSubPage({
     );
   }
 
+  const sponsors = slug === "sponsors" ? page.body.split("\n").filter((name) => matchesQuery(query, name)) : null;
   return (
     <>
       <PageHeader title={page.title} backHref="/about" />
       <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
-        <p className="whitespace-pre-wrap leading-relaxed text-foreground">{page.body}</p>
+        {sponsors && <ListSearch query={query} count={sponsors.length} placeholder="후원사 이름 검색" />}
+        <p className="whitespace-pre-wrap leading-relaxed text-foreground">
+          {sponsors ? sponsors.join("\n") || "검색 결과가 없습니다." : page.body}
+        </p>
       </div>
     </>
   );

@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { getBoards } from "@/lib/data";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 import { createMetadata } from "@/lib/seo";
 
 export const metadata = createMetadata({
@@ -33,16 +35,18 @@ const boardIcons: Record<string, LucideIcon> = {
   help: CircleHelp,
 };
 
-export default async function CommunityPage() {
-  const boards = await getBoards();
+export default async function CommunityPage({ searchParams }: { searchParams: Promise<ListParams> }) {
+  const query = listQuery(await searchParams);
+  const boards = (await getBoards()).filter((board) => matchesQuery(query, board.name, board.slug));
 
   return (
     <>
       <PageHeader title="커뮤니티" subtitle="교민들과 소통하고 정보를 나누세요" />
       <div className="mx-auto max-w-[1356px] px-4 py-8 md:px-6">
+        <ListSearch query={query} count={boards.length} placeholder="게시판 이름 검색" />
         {boards.length === 0 ? (
           <p className="py-16 text-center text-sm text-muted-foreground">
-            등록된 게시판이 없습니다.
+            {query ? "검색 결과가 없습니다." : "등록된 게시판이 없습니다."}
           </p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

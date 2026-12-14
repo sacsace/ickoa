@@ -4,6 +4,8 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { ListSearchInput } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminFileUpload } from "@/components/admin/admin-file-upload";
 import { Button } from "@/components/ui/button";
@@ -48,6 +50,10 @@ export function AdminHeroClient({ slides }: { slides: HeroSlideRow[] }) {
   const [hasMediaFile, setHasMediaFile] = useState(false);
   const [uploadKey, setUploadKey] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<HeroSlideRow | null>(null);
+  const [query, setQuery] = useState("");
+  const visibleSlides = slides.filter((slide) =>
+    matchesQuery(query, slide.caption, slide.captionEn, slide.mediaUrl, slide.link),
+  );
 
   useEffect(() => {
     if (!formState.resetKey || formState.resetKey === lastResetKey.current) return;
@@ -193,10 +199,15 @@ export function AdminHeroClient({ slides }: { slides: HeroSlideRow[] }) {
         </Button>
       </form>
 
-      <h2 className="mb-3 text-sm font-medium">등록된 슬라이드 ({slides.length})</h2>
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-sm font-medium">등록된 슬라이드 ({visibleSlides.length})</h2>
+        <div className="w-full sm:max-w-md">
+          <ListSearchInput query={query} onQueryChange={setQuery} placeholder="슬라이드 설명, 파일명, 링크 검색" />
+        </div>
+      </div>
 
       <div className="space-y-2">
-        {slides.map((slide, index) => (
+        {visibleSlides.map((slide) => (
           <div
             key={slide.id}
             className="flex flex-wrap items-center gap-4 border border-border p-3"
@@ -231,7 +242,7 @@ export function AdminHeroClient({ slides }: { slides: HeroSlideRow[] }) {
             <div className="flex flex-wrap gap-2 text-sm">
               <button
                 type="button"
-                disabled={isPending || index === 0}
+                disabled={isPending || !!query.trim() || slide === slides[0]}
                 onClick={() => handleMove(slide.id, "up")}
                 className="text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
@@ -239,7 +250,7 @@ export function AdminHeroClient({ slides }: { slides: HeroSlideRow[] }) {
               </button>
               <button
                 type="button"
-                disabled={isPending || index === slides.length - 1}
+                disabled={isPending || !!query.trim() || slide === slides.at(-1)}
                 onClick={() => handleMove(slide.id, "down")}
                 className="text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
@@ -265,9 +276,9 @@ export function AdminHeroClient({ slides }: { slides: HeroSlideRow[] }) {
           </div>
         ))}
 
-        {slides.length === 0 && (
+        {visibleSlides.length === 0 && (
           <p className="border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
-            등록된 슬라이드가 없습니다.
+            {query.trim() ? "검색 결과가 없습니다." : "등록된 슬라이드가 없습니다."}
           </p>
         )}
       </div>

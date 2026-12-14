@@ -11,6 +11,16 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("List search accepts repeated parameters and handles optional fields and numbers", () => {
+  const { listQuery, matchesQuery } = require("@/lib/list-search");
+  assert.equal(listQuery({ q: ["  Chennai  ", "ignored"] }), "Chennai");
+  assert.equal(listQuery({}), "");
+  assert.ok(matchesQuery("chENNai", null, "Chennai", undefined));
+  assert.ok(matchesQuery("2026", 2026));
+  assert.ok(matchesQuery("  ", null));
+  assert.equal(matchesQuery("undefined", undefined), false);
+});
+
 test("Directory sorts by category and name descending before paging, and supports all headers", () => {
   const { sortBusinesses, defaultBusinessSort } = require("@/lib/business-sort");
   const rows = [
@@ -283,7 +293,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
       await prisma.businessCategory.delete({ where: { name: category } });
     });
     const input = {
-      name: "테스트 기업", category, region: "미등록", address: "미등록",
+      name: "테스트 기업", category, region: "미등록", address: "Private road 11",
       ceoName: "대표", contactName: "담당자", contactTitle: "과장",
       contactPhone: "555-0100", contactEmail: "test@example.com",
     };
@@ -299,6 +309,11 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     }
     const response = await GET(new Request("http://localhost/api/businesses?category=" + category));
     const [api] = await response.json();
+    const { getBusinesses } = require("@/lib/data");
+    assert.equal((await getBusinesses({ category, q: "변경된" })).length, 1);
+    for (const q of ["private ROAD", input.contactEmail, input.contactPhone, input.contactName, "%"]) {
+      assert.equal((await getBusinesses({ category, q })).length, 0);
+    }
     for (const item of [businessForViewer(saved), api]) {
       assert.equal(item.ceoName, input.ceoName);
       for (const key of ["contactName", "contactTitle", "contactEmail", "contactPhone", "phone"]) {
@@ -310,8 +325,34 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(businessForViewer(changed).contactPhone, null);
   });
 
+  await t.test("Board filters precede pagination, stay within the board and also apply to all posts", async (t) => {
+    const { getPostsByBoard } = require("@/lib/data");
+    const slug = randomUUID();
+    const board = await prisma.board.create({ data: { slug, name: "검색 테스트" } });
+    t.after(() => prisma.board.delete({ where: { id: board.id } }));
+    const other = await prisma.board.create({ data: { slug: randomUUID(), name: "다른 게시판" } });
+    t.after(() => prisma.board.delete({ where: { id: other.id } }));
+    const posts = Array.from({ length: 23 }, (_, i) => ({
+      boardId: board.id, authorId: user.id, title: i === 22 ? "다른 글" : "안내 " + i,
+      content: i === 0 ? "100%_Hello" : "본문", createdAt: new Date(2026, 3, i + 1),
+    }));
+    await prisma.post.createMany({ data: [...posts, { ...posts[0], boardId: other.id }] });
+    const second = await getPostsByBoard(slug, 2, "안내");
+    assert.equal(second.total, 22);
+    assert.equal(second.firstNumber, 2);
+    assert.deepEqual(second.posts.map((item) => item.title), ["안내 1", "안내 0"]);
+    const all = await getPostsByBoard(slug, 2, "안내", true);
+    assert.equal(all.totalPages, 1);
+    assert.equal(all.posts.length, 22);
+    assert.equal(all.firstNumber, 22);
+    assert.equal((await getPostsByBoard(slug, 1, " REGression ")).total, 23);
+    assert.equal((await getPostsByBoard(slug, 1, "%_hello")).total, 1);
+    assert.equal((await getPostsByBoard(slug, 1, "%")).total, 1);
+    assert.equal((await getPostsByBoard(slug, 1, "없는 검색어")).total, 0);
+  });
+
   await t.test("Homepage separates the latest public announcements from news before applying limits", async (t) => {
-    const { getNews, getNoticeHeadlines } = require("@/lib/data");
+    const { getNews, getNewsList, getNoticeHeadlines } = require("@/lib/data");
     const { HOME_NOTICE_LIMIT } = require("@/lib/news-type");
     const { getAdminNews, getAdminNewsForEdit } = require("@/lib/admin-news");
     assert.equal(await prisma.news.count(), 0);
@@ -341,6 +382,13 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.deepEqual(notices.map(({ id }) => id), rows.slice(1, -1).reverse().map(({ id }) => id));
     assert.deepEqual(Object.keys(notices[0]).sort(), ["createdAt", "id", "region", "title"]);
     assert.deepEqual(titles(await getNews(1, "news")), ["지역 소식"]);
+    assert.deepEqual(titles(await getNewsList("news", " cHennai ")), ["지역 소식"]);
+    assert.deepEqual(titles(await getNewsList("news", "일반")), ["지역 소식"]);
+    assert.deepEqual(titles(await getNewsList("notice", "본문")), titles(notices));
+    assert.deepEqual(titles(await getNewsList("notice", "일정")), ["일정 변경", "[공지] 일정 안내"]);
+    assert.deepEqual(await getNewsList("notice", "소식"), []);
+    assert.deepEqual(await getNewsList("notice", "비공개"), []);
+    assert.deepEqual(await getNewsList("news", "%"), []);
     assert.equal((await getNews()).length, 8);
     assert.deepEqual(titles(await getAdminNews("news")), ["지역 소식"]);
     assert.deepEqual(titles(await getAdminNews("notice")), titles(rows.slice(1).reverse()));

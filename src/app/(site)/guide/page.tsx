@@ -2,6 +2,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { GuideCategoryGrid } from "@/components/guide/guide-category-grid";
 import { GuideTopicNav } from "@/components/guide/guide-topic-nav";
 import { getGuideCategories } from "@/lib/data";
+import { guideDisplayName } from "@/data/guide";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 import { createMetadata } from "@/lib/seo";
 
 export const metadata = createMetadata({
@@ -12,8 +15,10 @@ export const metadata = createMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default async function GuidePage() {
+export default async function GuidePage({ searchParams }: { searchParams: Promise<ListParams> }) {
+  const query = listQuery(await searchParams);
   const categories = await getGuideCategories();
+  const filtered = categories.filter((item) => matchesQuery(query, guideDisplayName(item.name), item.name, item.nameEn));
 
   return (
     <>
@@ -23,7 +28,12 @@ export default async function GuidePage() {
       />
       <div className="mx-auto w-full max-w-[1356px] px-4 py-12 md:px-6 lg:px-8">
         <GuideTopicNav categories={categories} />
-        <GuideCategoryGrid categories={categories} />
+        <ListSearch query={query} count={filtered.length} placeholder="생활 가이드 카테고리 검색" />
+        {query && !filtered.length ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">검색 결과가 없습니다.</p>
+        ) : (
+          <GuideCategoryGrid categories={filtered} />
+        )}
       </div>
     </>
   );

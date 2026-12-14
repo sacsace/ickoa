@@ -62,7 +62,7 @@ export function GuideItemsList({
   const list = useGuideList(guides, getSearchText);
 
   return (
-    <div className="w-full">
+    <div className="w-full space-y-3">
       <GuideListControls
         query={list.query}
         onQueryChange={list.setQuery}

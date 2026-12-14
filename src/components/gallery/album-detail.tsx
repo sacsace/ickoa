@@ -8,10 +8,14 @@ import { AnimatePresence } from "framer-motion";
 import { useLocale } from "@/components/providers/locale-provider";
 import { Lightbox } from "@/components/gallery/photo-album";
 import type { GalleryAlbum } from "@/data/gallery";
+import { ListSearchInput } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
 
 export function AlbumDetailClient({ album }: { album: GalleryAlbum }) {
   const { locale } = useLocale();
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const photos = album.photos.filter((photo) => matchesQuery(query, photo.caption, photo.date));
 
   const title = locale === "ko" ? album.title : album.titleEn;
   const desc = locale === "ko" ? album.description : album.descriptionEn;
@@ -29,8 +33,19 @@ export function AlbumDetailClient({ album }: { album: GalleryAlbum }) {
       <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{title}</h1>
       <p className="mt-3 text-muted-foreground">{desc}</p>
 
-      <div className="mt-12 columns-2 gap-3 md:columns-3 md:gap-4">
-        {album.photos.map((photo, i) => (
+      <div className="my-5 ml-auto max-w-md">
+        <ListSearchInput query={query} onQueryChange={(value) => {
+          setLightboxIdx(null);
+          setQuery(value);
+        }} placeholder={locale === "ko" ? "사진 설명, 날짜 검색" : "Search photos by caption or date"} />
+      </div>
+      {!photos.length && (
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {locale === "ko" ? "검색 결과가 없습니다." : "No results found."}
+        </p>
+      )}
+      <div className="columns-2 gap-3 md:columns-3 md:gap-4">
+        {photos.map((photo, i) => (
           <button
             key={photo.id}
             onClick={() => setLightboxIdx(i)}
@@ -58,11 +73,11 @@ export function AlbumDetailClient({ album }: { album: GalleryAlbum }) {
       <AnimatePresence>
         {lightboxIdx !== null && (
           <Lightbox
-            photos={album.photos}
+            photos={photos}
             index={lightboxIdx}
             onClose={() => setLightboxIdx(null)}
-            onPrev={() => setLightboxIdx((i) => (i! - 1 + album.photos.length) % album.photos.length)}
-            onNext={() => setLightboxIdx((i) => (i! + 1) % album.photos.length)}
+            onPrev={() => setLightboxIdx((i) => (i! - 1 + photos.length) % photos.length)}
+            onNext={() => setLightboxIdx((i) => (i! + 1) % photos.length)}
           />
         )}
       </AnimatePresence>

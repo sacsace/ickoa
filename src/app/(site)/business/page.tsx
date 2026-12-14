@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { getBusinesses, getBusinessCategoryNames } from "@/lib/data";
 import { BusinessSearch } from "@/components/business/business-search";
+import { listQuery, type ListParams } from "@/lib/list-search";
 import { BusinessDirectoryPanel } from "@/components/business/business-directory-panel";
 import { businessForViewer } from "@/lib/business-visibility";
 import { createMetadata } from "@/lib/seo";
@@ -23,12 +24,12 @@ export const dynamic = "force-dynamic";
 export default async function BusinessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; mine?: string }>;
+  searchParams: Promise<ListParams & { category?: string; mine?: string }>;
 }) {
   const params = await searchParams;
   const [allBusinesses, categories, session] = await Promise.all([
     getBusinesses({
-      q: params.q,
+      q: listQuery(params),
       category: params.category,
     }),
     getBusinessCategoryNames(),

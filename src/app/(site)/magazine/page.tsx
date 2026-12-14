@@ -4,6 +4,8 @@ import { Download } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
 import { getPublishedMagazineIssues } from "@/lib/magazine-data";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 import { magazineMeta } from "@/data/dynamic-korean";
 import { createMetadata } from "@/lib/seo";
 
@@ -18,13 +20,18 @@ export const metadata = createMetadata({
 export default async function MagazinePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<ListParams & { view?: string }>;
 }) {
-  const { view } = await searchParams;
-  const issues = await getPublishedMagazineIssues();
-  if (issues[0] && (view === "latest" || view === "read")) {
-    redirect(`/magazine/${issues[0].id}${view === "read" ? "/read" : ""}`);
+  const params = await searchParams;
+  const { view } = params;
+  const query = listQuery(params);
+  const allIssues = await getPublishedMagazineIssues();
+  if (allIssues[0] && (view === "latest" || view === "read")) {
+    redirect(`/magazine/${allIssues[0].id}${view === "read" ? "/read" : ""}`);
   }
+  const issues = allIssues.filter((issue) =>
+    matchesQuery(query, issue.title, issue.subtitle, `Vol.${issue.volume}`, `${issue.volume}호`, issue.publishedAt),
+  );
 
   return (
     <>
@@ -33,41 +40,45 @@ export default async function MagazinePage({
         subtitle="재인도 첸나이 한인회보 · Korean Association in Chennai Newsletter"
       />
       <div className="mx-auto max-w-7xl px-4 py-12 md:px-8">
-        <p className="mb-10 max-w-2xl text-muted-foreground">
+        <p className="mb-6 max-w-2xl text-muted-foreground">
           {magazineMeta.website} · {magazineMeta.email} · {magazineMeta.adminEmail}
         </p>
 
-        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+        <ListSearch query={query} count={issues.length} placeholder="회보 제목, 호수, 발행월 검색" />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(0,16.8rem))] justify-center gap-6 md:justify-start">
           {issues.map((issue) => (
-            <article key={issue.id} className="community-card overflow-hidden">
-              <Link href={`/magazine/${issue.id}`} className="group block">
+            <article key={issue.id} className="community-card flex min-w-0 flex-col overflow-hidden">
+              <Link href={`/magazine/${issue.id}`} className="group block flex-1">
                 <div className="relative aspect-[3/4] transition-transform group-hover:scale-[1.02]">
                   <MagazinePdfCoverLazy
                     pdfUrl={issue.pdfUrl}
                     coverImage={issue.coverImage}
                     alt={`Vol.${issue.volume}`}
-                    sizes="400px"
+                    sizes="269px"
                   />
                 </div>
-                <div className="p-5">
-                  <span className="tag-pill tag-pill-saffron">VOL.{issue.volume}</span>
-                  <h2 className="font-display mt-3 text-xl font-bold">{issue.title}</h2>
-                  <p className="text-sm text-muted-foreground">{issue.subtitle}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">{issue.publishedAt}</p>
+                <div className="p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="tag-pill tag-pill-saffron">VOL.{issue.volume}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{issue.publishedAt}</span>
+                  </div>
+                  <h2 className="font-display mt-2 break-keep text-sm font-bold leading-snug">{issue.title}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">{issue.subtitle}</p>
                 </div>
               </Link>
               {issue.pdfUrl && (
-                <div className="flex gap-2 border-t border-border px-5 py-4">
+                <div className="flex gap-2 border-t border-border px-3.5 py-2.5">
                   <Link
                     href={`/magazine/${issue.id}/read`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-brand py-2 text-sm font-medium text-white hover:bg-brand-dark"
+                    className="inline-flex h-8 flex-1 items-center justify-center rounded-full bg-brand text-xs font-medium text-white hover:bg-brand-dark"
                   >
                     웹에서 보기
                   </Link>
                   <a
                     href={issue.pdfUrl}
                     download
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm hover:bg-muted"
+                    aria-label={`Vol.${issue.volume} PDF 다운로드`}
+                    className="inline-flex h-8 w-10 items-center justify-center rounded-full border border-border hover:bg-muted"
                   >
                     <Download className="h-4 w-4" />
                   </a>
@@ -78,7 +89,9 @@ export default async function MagazinePage({
         </div>
 
         {issues.length === 0 && (
-          <p className="py-16 text-center text-muted-foreground">등록된 한인회보가 없습니다.</p>
+          <p className="py-16 text-center text-muted-foreground">
+            {query ? "검색 결과가 없습니다." : "등록된 한인회보가 없습니다."}
+          </p>
         )}
       </div>
     </>

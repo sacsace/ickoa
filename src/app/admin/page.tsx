@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { newsFilter, newsSections } from "@/lib/news-type";
 import { getTodayVisitorCount } from "@/lib/analytics-data";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<ListParams> }) {
+  const query = listQuery(await searchParams);
   const session = await auth();
   const [notices, news, events, posts, magazines, heroSlides, donations, galleryAlbums, reports, visitorsToday] =
     await Promise.all([
@@ -32,7 +35,7 @@ export default async function AdminPage() {
     { label: "히어로 슬라이드", value: heroSlides, href: "/admin/hero" },
     { label: "게시글", value: posts, href: "/admin/posts" },
     { label: "후원", value: donations, href: "/admin/donations" },
-  ];
+  ].filter((item) => matchesQuery(query, item.label));
 
   return (
     <div>
@@ -59,7 +62,9 @@ export default async function AdminPage() {
         </Link>
       </div>
 
+      <ListSearch query={query} count={stats.length} placeholder="관리 항목 검색" />
       <ul className="divide-y divide-border border border-border">
+        {!stats.length && <li className="py-6 text-center text-sm text-muted-foreground">검색 결과가 없습니다.</li>}
         {stats.map((s) => (
           <li key={s.href}>
             <Link

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { containsText } from "@/lib/list-search";
 import { newsDateOrder, newsFilter, type NewsType } from "@/lib/news-type";
 import { prisma } from "@/lib/prisma";
 import { guidePublicSlug } from "@/data/guide";
@@ -26,6 +27,21 @@ export async function getNews(limit?: number, type?: NewsType) {
   }));
 }
 
+export async function getNewsList(type: NewsType, query = "") {
+  const text = containsText(query);
+  return prisma.news.findMany({
+    where: {
+      published: true,
+      ...newsFilter(type),
+      ...(text.contains && {
+        AND: [{ OR: [{ title: text }, { content: text }, { category: text }, { region: text }] }],
+      }),
+    },
+    orderBy: newsDateOrder,
+    select: { id: true, title: true, category: true, region: true, createdAt: true },
+  });
+}
+
 export async function getNoticeHeadlines(limit?: number) {
   return prisma.news.findMany({
     where: { published: true, ...newsFilter("notice") },
@@ -40,18 +56,19 @@ export async function getBusinesses(filters?: {
   region?: string;
   q?: string;
 }) {
+  const text = containsText(filters?.q ?? "");
   return prisma.business.findMany({
     where: {
       ...(filters?.category ? { category: filters.category } : {}),
       ...(filters?.region ? { region: filters.region } : {}),
-      ...(filters?.q
+      ...(text.contains
         ? {
             OR: [
-              { name: { contains: filters.q, mode: "insensitive" } },
-              { nameEn: { contains: filters.q, mode: "insensitive" } },
-              { region: { contains: filters.q, mode: "insensitive" } },
-              { category: { contains: filters.q, mode: "insensitive" } },
-              { hideAddress: false, address: { contains: filters.q } },
+              { name: text },
+              { nameEn: text },
+              { region: text },
+              { category: text },
+              { hideAddress: false, address: text },
             ],
           }
         : {}),
@@ -94,15 +111,11 @@ export async function getEvents(limit?: number, upcomingOnly = false) {
 }
 
 export async function getClubs(limit?: number, q?: string) {
-  const query = q?.trim();
+  const text = containsText(q ?? "");
   return prisma.club.findMany({
-    where: query
+    where: text.contains
       ? {
-          OR: [
-            { name: { contains: query, mode: "insensitive" } },
-            { description: { contains: query, mode: "insensitive" } },
-            { leader: { name: { contains: query, mode: "insensitive" } } },
-          ],
+          OR: [{ name: text }, { description: text }, { leader: { name: text } }],
         }
       : undefined,
     include: {
@@ -168,17 +181,21 @@ export function getBoardBySlug(slug: string) {
   return prisma.board.findUnique({ where: { slug } });
 }
 
-export async function getPostsByBoard(slug: string, requestedPage: number) {
+export async function getPostsByBoard(slug: string, requestedPage: number, query = "", showAll = false) {
   const board = await getBoardBySlug(slug);
   if (!board) return null;
-  const where = { boardId: board.id };
+  const text = containsText(query);
+  const where = {
+    boardId: board.id,
+    ...(text.contains && { OR: [{ title: text }, { content: text }, { author: { name: text } }] }),
+  };
   const total = await prisma.post.count({ where });
   const pageSize = 20;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const totalPages = showAll ? 1 : Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const skip = (page - 1) * pageSize;
   const posts = await prisma.post.findMany({
-    where, skip, take: pageSize,
+    where, skip, take: showAll ? undefined : pageSize,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: {
       id: true,
@@ -188,7 +205,7 @@ export async function getPostsByBoard(slug: string, requestedPage: number) {
       _count: { select: { comments: true, likes: true } },
     },
   });
-  return { ...board, posts, page, totalPages, firstNumber: total - skip };
+  return { ...board, posts, total, page, totalPages, firstNumber: total - skip };
 }
 
 export const getPost = cache(async (id: string) => {

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { MapPin, Phone, Globe, ExternalLink } from "lucide-react";
 import { GoogleBusinessMap } from "@/components/maps/google-business-map";
+import { ListSearchInput } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
 
 type Business = {
   id: string;
@@ -26,17 +28,16 @@ export function BusinessMapClient({
 }) {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const categoryOptions = useMemo(() => {
     if (categories?.length) return categories;
     return Array.from(new Set(businesses.map((b) => b.category).filter(Boolean))).sort();
   }, [businesses, categories]);
 
-  const filtered = useMemo(() => {
-    const byCategory = activeCategory
-      ? businesses.filter((b) => b.category === activeCategory)
-      : businesses;
-    return byCategory;
-  }, [businesses, activeCategory]);
+  const filtered = useMemo(() => businesses.filter((business) =>
+    (!activeCategory || business.category === activeCategory) &&
+    matchesQuery(query, business.name, business.category, business.region, business.address),
+  ), [businesses, activeCategory, query]);
 
   const mappable = useMemo(
     () => filtered.filter((b): b is Business & { lat: number; lng: number } =>
@@ -78,6 +79,12 @@ export function BusinessMapClient({
             ? ` · 좌표 없음 ${filtered.length - mappable.length}곳`
             : ""}
         </p>
+        <div className="w-full sm:max-w-md">
+          <ListSearchInput query={query} onQueryChange={(value) => {
+            setSelectedId(null);
+            setQuery(value);
+          }} placeholder="기업명, 업태, 지역, 주소 검색" />
+        </div>
       </div>
 
       <div className="w-full space-y-4">
@@ -132,7 +139,7 @@ export function BusinessMapClient({
             </div>
           ) : (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              {mappable.length === 0
+              {query.trim() && !filtered.length ? "검색 결과가 없습니다." : mappable.length === 0
                 ? "표시할 지도 위치가 없습니다. 기업 등록 시 구글맵 링크를 입력해 주세요."
                 : "지도에서 기업을 선택하세요"}
             </p>

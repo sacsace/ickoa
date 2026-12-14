@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { ClubOwnerActions } from "@/components/clubs/club-owner-actions";
 import { ClubSearch } from "@/components/clubs/club-search";
+import { listQuery, type ListParams } from "@/lib/list-search";
 import { auth } from "@/lib/auth";
 import { getClubs } from "@/lib/data";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
@@ -21,10 +22,10 @@ export const dynamic = "force-dynamic";
 export default async function ClubsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<ListParams>;
 }) {
   const params = await searchParams;
-  const q = params.q?.trim() || undefined;
+  const q = listQuery(params);
   const [clubs, session] = await Promise.all([getClubs(undefined, q), auth()]);
   const siteUser = getSiteUser(session);
 

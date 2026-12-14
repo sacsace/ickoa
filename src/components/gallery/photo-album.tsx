@@ -10,6 +10,8 @@ import { useLocale } from "@/components/providers/locale-provider";
 import { SectionHeader, FadeIn, SectionShell } from "@/components/ui/motion";
 import { galleryAlbums as defaultAlbums, type GalleryAlbum } from "@/data/gallery";
 import { cn } from "@/lib/utils";
+import { ListSearchInput } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
 
 const GALLERY_CATEGORIES = ["life", "ickoa", "clubs"] as const;
 
@@ -188,15 +190,17 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [query, setQuery] = useState("");
   const rawCategory = searchParams.get("category");
   const activeCategory =
     rawCategory && (GALLERY_CATEGORIES as readonly string[]).includes(rawCategory)
       ? rawCategory
       : null;
 
-  const filtered = activeCategory
-    ? albums.filter((a) => a.category === activeCategory)
-    : albums;
+  const filtered = albums.filter((album) =>
+    (!activeCategory || album.category === activeCategory) &&
+    matchesQuery(query, album.title, album.titleEn, album.description, album.descriptionEn, categoryLabels[locale][album.category]),
+  );
 
   function setActiveCategory(cat: string | null) {
     const params = new URLSearchParams(searchParams.toString());
@@ -208,7 +212,7 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 md:px-8">
-      <div className="mb-10 flex flex-wrap gap-x-1 gap-y-2 border-b border-border pb-4">
+      <div className="mb-5 flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-border py-4">
         <button
           type="button"
           onClick={() => setActiveCategory(null)}
@@ -236,6 +240,10 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
             {categoryLabels[locale][cat]}
           </button>
         ))}
+        <div className="ml-auto w-full md:w-80">
+          <ListSearchInput query={query} onQueryChange={setQuery}
+            placeholder={locale === "ko" ? "앨범 제목, 설명, 분류 검색" : "Search albums by title, description or category"} />
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {filtered.map((album, i) => (
@@ -245,7 +253,9 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
         ))}
         {filtered.length === 0 && (
           <p className="col-span-full py-12 text-center text-sm text-muted-foreground">
-            {locale === "ko" ? "이 카테고리에 등록된 앨범이 없습니다." : "No albums in this category."}
+            {query.trim()
+              ? (locale === "ko" ? "검색 결과가 없습니다." : "No results found.")
+              : (locale === "ko" ? "이 카테고리에 등록된 앨범이 없습니다." : "No albums in this category.")}
           </p>
         )}
       </div>

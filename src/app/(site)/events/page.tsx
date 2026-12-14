@@ -6,8 +6,10 @@ import { getEvents } from "@/lib/data";
 import { EventRegisterButton } from "@/components/events/event-register-button";
 import { createMetadata } from "@/lib/seo";
 import { isEventEnded } from "@/lib/event-status";
-import { EVENT_TIME_ZONE } from "@/lib/event-time";
-import { eventCoverImage } from "@/lib/sanitize-html";
+import { eventDateInput, EVENT_TIME_ZONE } from "@/lib/event-time";
+import { eventCoverImage, plainTextFromHtml } from "@/lib/sanitize-html";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 import { cn } from "@/lib/utils";
 
 export const metadata = createMetadata({
@@ -18,8 +20,12 @@ export const metadata = createMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default async function EventsPage() {
-  const events = await getEvents();
+export default async function EventsPage({ searchParams }: { searchParams: Promise<ListParams> }) {
+  const query = listQuery(await searchParams);
+  const events = (await getEvents()).filter((event) =>
+    !query || matchesQuery(query, event.title, event.location, plainTextFromHtml(event.description),
+      eventDateInput(event.date).slice(0, 10), event.date.toLocaleDateString("ko-KR", { timeZone: EVENT_TIME_ZONE })),
+  );
   const upcoming = events.filter((e) => !isEventEnded(e.date));
   const ended = events.filter((e) => isEventEnded(e.date));
   const ordered = [...upcoming, ...ended];
@@ -28,13 +34,16 @@ export default async function EventsPage() {
     <>
       <PageHeader title="행사 일정" subtitle="한인회 행사와 교민 모임 일정을 확인하세요." />
       <div className="mx-auto max-w-[1356px] px-4 py-8 md:px-6">
-        <div className="mb-4 flex justify-end">
-          <AuthWriteLink href="/events/new" label="행사 등록" />
-        </div>
+        <ListSearch
+          query={query}
+          count={ordered.length}
+          placeholder="행사명, 내용, 장소, 날짜 검색"
+          actions={<AuthWriteLink href="/events/new" label="행사 등록" />}
+        />
 
         {ordered.length === 0 ? (
           <p className="border border-border bg-card py-16 text-center text-sm text-muted-foreground">
-            등록된 행사가 없습니다.
+            {query ? "검색 결과가 없습니다." : "등록된 행사가 없습니다."}
           </p>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { ListSearchInput } from "@/components/ui/list-search";
 import { cn } from "@/lib/utils";
 
 export const ADMIN_PAGE_SIZE = 20;
@@ -212,17 +212,7 @@ export function AdminListControls({
         </div>
 
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center xl:w-auto xl:max-w-2xl xl:flex-1">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              placeholder={searchPlaceholder}
-              className="h-9 w-full rounded-sm border border-border bg-white pl-9 pr-3 text-sm outline-none focus:border-foreground/30"
-              autoComplete="off"
-              suppressHydrationWarning
-            />
-          </div>
+          <ListSearchInput query={query} onQueryChange={onQueryChange} placeholder={searchPlaceholder} />
           {actions ? (
             <div className="flex shrink-0 flex-wrap justify-end gap-2">{actions}</div>
           ) : null}

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { useAlert } from "@/components/providers/alert-provider";
-import { AuthWriteLink } from "@/components/ui/auth-write-link";
 import { deleteOwnPost } from "@/actions/community";
 
 export type BoardPostItem = {
@@ -35,12 +34,14 @@ function shortAuthorName(name: string | null | undefined) {
 export function BoardPostList({
   boardSlug,
   posts,
+  searching,
   firstNumber = posts.length,
   currentUserId,
   manageAll = false,
 }: {
   boardSlug: string;
   posts: BoardPostItem[];
+  searching: boolean;
   firstNumber?: number;
   currentUserId?: string | null;
   manageAll?: boolean;
@@ -52,10 +53,6 @@ export function BoardPostList({
 
   return (
     <>
-      <div className="mb-3 flex justify-end">
-        <AuthWriteLink href={`/community/${boardSlug}/new`} label="글쓰기" />
-      </div>
-
       <div className="overflow-x-auto border border-border bg-card">
         <table className="w-full min-w-[640px] border-collapse text-[13px] leading-snug">
           <thead>
@@ -144,7 +141,7 @@ export function BoardPostList({
                   colSpan={6}
                   className="px-2 py-8 text-center text-sm text-muted-foreground"
                 >
-                  등록된 게시글이 없습니다.
+                  {searching ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}
                 </td>
               </tr>
             )}

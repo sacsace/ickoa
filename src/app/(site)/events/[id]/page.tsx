@@ -156,7 +156,14 @@ export default async function EventDetailPage({
 
         {canManage ? (
           <EventAttendees
-            attendees={attendees}
+            attendees={attendees.map(({ id, checkedIn, createdAt, user }) => ({
+              id,
+              checkedIn,
+              date: createdAt.toLocaleDateString("ko-KR"),
+              name: user.name?.trim() || "이름 없음",
+              contact: user.phone || user.email,
+              contactType: user.phone ? "tel" : "mailto",
+            }))}
             maxAttendees={event.maxAttendees}
           />
         ) : null}

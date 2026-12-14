@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { createMetadata } from "@/lib/seo";
 import { ensureAboutDefaults } from "@/lib/about-defaults";
 import { prisma } from "@/lib/prisma";
+import { ListSearch } from "@/components/ui/list-search";
+import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 
 export const metadata = createMetadata({
   title: "활동 보고서",
@@ -12,20 +14,23 @@ export const metadata = createMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default async function ActivityReportsListPage() {
+export default async function ActivityReportsListPage({ searchParams }: { searchParams: Promise<ListParams> }) {
+  const query = listQuery(await searchParams);
   await ensureAboutDefaults();
-  const reports = await prisma.activityReport.findMany({
+  const items = await prisma.activityReport.findMany({
     where: { published: true },
     orderBy: [{ year: "desc" }, { order: "asc" }],
     select: { id: true, year: true, title: true },
   });
+  const reports = items.filter((report) => matchesQuery(query, report.year, report.title));
 
   return (
     <>
       <PageHeader title="활동 보고서" backHref="/about" />
       <div className="mx-auto max-w-3xl px-4 py-12 md:px-6">
+        <ListSearch query={query} count={reports.length} placeholder="보고서 제목, 연도 검색" />
         {reports.length === 0 ? (
-          <p className="text-muted-foreground">등록된 활동 보고서가 없습니다.</p>
+          <p className="text-muted-foreground">{query ? "검색 결과가 없습니다." : "등록된 활동 보고서가 없습니다."}</p>
         ) : (
           <ul className="divide-y divide-border border border-border">
             {reports.map((report) => (

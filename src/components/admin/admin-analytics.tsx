@@ -1,5 +1,7 @@
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import type { getAnalyticsSummary } from "@/lib/analytics-data";
+import { ListSearch } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
 
 type AnalyticsData = Awaited<ReturnType<typeof getAnalyticsSummary>>;
 
@@ -15,7 +17,9 @@ function StatCard({ label, views, visitors }: { label: string; views: number; vi
   );
 }
 
-export function AdminAnalyticsClient({ data }: { data: AnalyticsData }) {
+export function AdminAnalyticsClient({ data, query }: { data: AnalyticsData; query: string }) {
+  const pages = data.topPages.filter((row) => matchesQuery(query, row.path));
+  const referrers = data.topReferrers.filter((row) => matchesQuery(query, row.referrer));
   const maxViews = Math.max(...data.daily.map((d) => d.views), 1);
 
   return (
@@ -52,18 +56,19 @@ export function AdminAnalyticsClient({ data }: { data: AnalyticsData }) {
         <p className="mt-2 text-xs text-muted-foreground">막대: 조회수 · 오른쪽: 방문자 수 / 조회 수</p>
       </section>
 
+      <ListSearch query={query} count={pages.length + referrers.length} placeholder="인기 페이지, 유입 경로 검색" />
       <div className="grid gap-6 lg:grid-cols-2">
         <section>
           <h2 className="mb-3 text-sm font-medium">인기 페이지 (30일)</h2>
           <ul className="divide-y divide-border border border-border">
-            {data.topPages.map((row) => (
+            {pages.map((row) => (
               <li key={row.path} className="flex items-center justify-between px-4 py-3 text-sm">
                 <span className="truncate pr-4">{row.path}</span>
                 <span className="shrink-0 text-muted-foreground">{row.count}</span>
               </li>
             ))}
-            {data.topPages.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-muted-foreground">데이터 없음</li>
+            {pages.length === 0 && (
+              <li className="px-4 py-6 text-center text-sm text-muted-foreground">{query ? "검색 결과가 없습니다." : "데이터 없음"}</li>
             )}
           </ul>
         </section>
@@ -71,14 +76,14 @@ export function AdminAnalyticsClient({ data }: { data: AnalyticsData }) {
         <section>
           <h2 className="mb-3 text-sm font-medium">유입 경로 (30일)</h2>
           <ul className="divide-y divide-border border border-border">
-            {data.topReferrers.map((row) => (
+            {referrers.map((row) => (
               <li key={row.referrer} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span className="truncate">{row.referrer}</span>
                 <span className="shrink-0 text-muted-foreground">{row.count}</span>
               </li>
             ))}
-            {data.topReferrers.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-muted-foreground">데이터 없음</li>
+            {referrers.length === 0 && (
+              <li className="px-4 py-6 text-center text-sm text-muted-foreground">{query ? "검색 결과가 없습니다." : "데이터 없음"}</li>
             )}
           </ul>
         </section>

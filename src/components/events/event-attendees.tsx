@@ -1,12 +1,16 @@
+"use client";
+
+import { useState } from "react";
+import { ListSearchInput } from "@/components/ui/list-search";
+import { matchesQuery } from "@/lib/list-search";
+
 type Attendee = {
   id: string;
   checkedIn: boolean;
-  createdAt: Date;
-  user: {
-    name: string | null;
-    email: string | null;
-    phone: string | null;
-  };
+  date: string;
+  name: string;
+  contact: string | null;
+  contactType: "tel" | "mailto";
 };
 
 export function EventAttendees({
@@ -17,6 +21,10 @@ export function EventAttendees({
   maxAttendees: number;
 }) {
   const checkedInCount = attendees.filter((a) => a.checkedIn).length;
+  const [query, setQuery] = useState("");
+  const filtered = attendees.filter((item) =>
+    matchesQuery(query, item.name, item.contact, item.date, item.checkedIn ? "체크인" : "신청"),
+  );
 
   return (
     <section className="mt-8 border border-border bg-card">
@@ -41,9 +49,12 @@ export function EventAttendees({
         </p>
       </div>
 
-      {attendees.length === 0 ? (
+      <div className="ml-auto max-w-md px-4 py-3 md:px-5">
+        <ListSearchInput query={query} onQueryChange={setQuery} placeholder="이름, 연락처, 신청일, 상태 검색" />
+      </div>
+      {filtered.length === 0 ? (
         <p className="px-4 py-12 text-center text-sm text-muted-foreground md:px-5">
-          아직 참가 신청한 사람이 없습니다.
+          {query.trim() ? "검색 결과가 없습니다." : "아직 참가 신청한 사람이 없습니다."}
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -58,40 +69,30 @@ export function EventAttendees({
               </tr>
             </thead>
             <tbody>
-              {attendees.map((item, index) => {
-                const contact = item.user.phone || item.user.email || "—";
+              {filtered.map((item, index) => {
                 return (
                   <tr
                     key={item.id}
                     className="border-b border-border last:border-b-0 hover:bg-muted/30"
                   >
                     <td className="px-3 py-3 text-center text-muted-foreground">
-                      {attendees.length - index}
+                      {filtered.length - index}
                     </td>
                     <td className="px-3 py-3 font-medium text-foreground">
-                      {item.user.name?.trim() || "이름 없음"}
+                      {item.name}
                     </td>
                     <td className="px-3 py-3 text-muted-foreground">
-                      {item.user.phone ? (
+                      {item.contact ? (
                         <a
-                          href={`tel:${item.user.phone}`}
+                          href={`${item.contactType}:${item.contact}`}
                           className="hover:text-foreground hover:underline"
                         >
-                          {item.user.phone}
+                          {item.contact}
                         </a>
-                      ) : item.user.email ? (
-                        <a
-                          href={`mailto:${item.user.email}`}
-                          className="hover:text-foreground hover:underline"
-                        >
-                          {item.user.email}
-                        </a>
-                      ) : (
-                        contact
-                      )}
+                      ) : "—"}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-center text-muted-foreground">
-                      {item.createdAt.toLocaleDateString("ko-KR")}
+                      {item.date}
                     </td>
                     <td className="px-3 py-3 text-center">
                       {item.checkedIn ? (
