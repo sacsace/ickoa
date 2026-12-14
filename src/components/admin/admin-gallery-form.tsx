@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
-import { AdminFileUpload } from "@/components/admin/admin-file-upload";
+import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
 import { Button } from "@/components/ui/button";
 import { createGalleryAlbum } from "@/actions/admin";
 
@@ -22,7 +22,7 @@ export function AdminGalleryForm({ categories }: { categories: CategoryOption[] 
     category: categories[0]?.slug ?? "ickoa",
     coverUrl: "",
   });
-  const [hasCover, setHasCover] = useState(false);
+  const [covers, setCovers] = useState<File[]>([]);
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -33,9 +33,8 @@ export function AdminGalleryForm({ categories }: { categories: CategoryOption[] 
     }
     const fd = new FormData();
     Object.entries(form).forEach(([k, v]) => fd.set(k, v));
-    const coverInput = document.querySelector<HTMLInputElement>('input[name="cover"]');
-    if (coverInput?.files?.[0]) fd.set("cover", coverInput.files[0]);
-    if (!hasCover && !form.coverUrl.trim()) {
+    if (covers[0]) fd.set("cover", covers[0]);
+    if (!covers[0] && !form.coverUrl.trim()) {
       setError("표지 이미지를 업로드하거나 URL을 입력해 주세요.");
       return;
     }
@@ -110,12 +109,11 @@ export function AdminGalleryForm({ categories }: { categories: CategoryOption[] 
         </div>
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">표지 이미지 *</label>
-          <AdminFileUpload
-            name="cover"
-            accept="image/*"
+          <GalleryImagePicker
+            files={covers}
             disabled={isPending}
-            hint="권장 1200×800px · JPEG/PNG/WebP · 최대 25MB"
-            onFileChange={(f) => setHasCover(!!f)}
+            onChange={setCovers}
+            onError={setError}
           />
           <input
             value={form.coverUrl}
@@ -124,7 +122,7 @@ export function AdminGalleryForm({ categories }: { categories: CategoryOption[] 
             className="mt-2 h-11 w-full border border-border bg-background px-4 text-sm"
           />
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={isPending || categories.length === 0}>
             {isPending ? "등록 중..." : "등록"}

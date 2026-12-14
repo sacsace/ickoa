@@ -11,6 +11,26 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("Album paste reads images once, preserves text paste and validates the whole selection", () => {
+  const { clipboardImages, galleryImageError } = require("@/lib/gallery-images");
+  const png = new File(["png"], "image.png", { type: "image/png" });
+  const jpeg = new File(["jpg"], "clipboard", { type: "image/jpeg" });
+  const items = [
+    { kind: "string", type: "text/plain" },
+    { kind: "file", getAsFile: () => png },
+    { kind: "file", getAsFile: () => jpeg },
+  ];
+  assert.deepEqual(clipboardImages({ files: [], items: [items[0]] }), []);
+  assert.deepEqual(clipboardImages({ files: [png], items }), [png]);
+  const images = clipboardImages({ files: [], items });
+  assert.deepEqual(images.map((file) => file.name), ["image.png", "image.jpg"]);
+  assert.equal(galleryImageError([png], false), null);
+  assert.match(galleryImageError(images, false), /한 장/);
+  assert.equal(galleryImageError(images, true), null);
+  assert.match(galleryImageError([new File(["svg"], "x.svg", { type: "image/svg+xml" })], false), /JPEG/);
+  assert.match(galleryImageError([png, { type: "image/jpeg", size: 25 * 1024 * 1024 }], true), /25MB/);
+});
+
 test("List search accepts repeated parameters and handles optional fields and numbers", () => {
   const { listQuery, matchesQuery } = require("@/lib/list-search");
   assert.equal(listQuery({ q: ["  Chennai  ", "ignored"] }), "Chennai");

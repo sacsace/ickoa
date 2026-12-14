@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
+import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
 import { Button } from "@/components/ui/button";
 import { galleryAlbumPathId } from "@/lib/gallery-slug";
 import {
@@ -45,7 +46,6 @@ export function AdminGalleryDetail({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [photoCaption, setPhotoCaption] = useState("");
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const [deletePhotoTarget, setDeletePhotoTarget] = useState<{ id: string; caption: string } | null>(null);
   const [meta, setMeta] = useState({
     title: album.title,
@@ -101,7 +101,6 @@ export function AdminGalleryDetail({
         await addGalleryPhoto(fd);
         setPhotoCaption("");
         setPhotoFiles([]);
-        if (photoInputRef.current) photoInputRef.current.value = "";
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "사진 추가 실패");
@@ -250,23 +249,19 @@ export function AdminGalleryDetail({
       </div>
       <div className="border border-border p-4">
         <h3 className="mb-3 text-sm font-medium">사진 추가</h3>
-        <p className="mb-2 text-xs text-muted-foreground">
-          여러 장을 한 번에 선택할 수 있습니다. 공통 설명은 선택사항입니다.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <GalleryImagePicker
+          multiple
+          files={photoFiles}
+          disabled={isPending || deleteOpen || deletePhotoTarget !== null}
+          onChange={setPhotoFiles}
+          onError={setError}
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <input
             value={photoCaption}
             onChange={(e) => setPhotoCaption(e.target.value)}
             placeholder="공통 사진 설명 (선택)"
             className="h-9 min-w-[160px] flex-1 border border-border bg-background px-3 text-sm"
-          />
-          <input
-            ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={(e) => setPhotoFiles(Array.from(e.target.files ?? []))}
-            className="text-sm"
           />
           <Button
             type="button"
@@ -281,12 +276,7 @@ export function AdminGalleryDetail({
                 : "추가"}
           </Button>
         </div>
-        {photoFiles.length > 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            선택됨: {photoFiles.map((f) => f.name).join(", ")}
-          </p>
-        )}
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
       </div>
       <AdminConfirmDialog
         open={deleteOpen}
