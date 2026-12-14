@@ -649,6 +649,22 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(response.status, 206);
     assert.equal(response.headers.get("content-range"), `bytes ${total - 8}-${total - 1}/${total}`);
     assert.equal(await response.text(), "AAAAAAAA");
+
+    const edit = new FormData();
+    edit.set("volume", "89");
+    edit.set("publishedAt", "2027-01");
+    edit.set("title", "수정된 회보");
+    const sameFile = await admin.updateMagazineIssue(saved.id, edit);
+    assert.equal(sameFile.pdfUrl, saved.pdfUrl);
+    assert.equal(sameFile.coverImage, saved.coverImage);
+    assert.equal(sameFile.published, true);
+    assert.equal((await magazine.getMagazineIssue(saved.slug)).title, "수정된 회보");
+    assert.equal(await sendMagazinePdf(chunk, edit, () => {}), undefined);
+    const replacement = await admin.updateMagazineIssue(saved.id, edit);
+    assert.notEqual(replacement.pdfUrl, saved.pdfUrl);
+    assert.equal(replacement.coverImage, saved.coverImage);
+    assert.equal(replacement.id, saved.id);
+    assert.equal((await magazine.getLatestMagazineIssue()).pdfUrl, replacement.pdfUrl);
   });
 
   await t.test("A PDF-only issue needs no default image and is readable immediately after upload", async (t) => {
@@ -676,5 +692,48 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     });
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "%PDF-1.7");
+
+    const edit = new FormData();
+    edit.set("volume", "1");
+    edit.set("publishedAt", "2002-10");
+    edit.set("title", "첸나이 한인회보 창간호");
+    edit.set("subtitle", "2002년 10월");
+    edit.set("editorNote", "첫 발행");
+    edit.set("coverUrl", "/magazine/cover.jpg");
+    await admin.toggleMagazinePublished(issue.id, false);
+    const updated = await admin.updateMagazineIssue(issue.id, edit);
+    assert.equal(updated.pdfUrl, issue.pdfUrl);
+    assert.equal(updated.published, false);
+    assert.equal(updated.publishedAt, "2002-10");
+    assert.equal(updated.title, "첸나이 한인회보 창간호");
+    assert.equal(updated.coverImage, "/magazine/cover.jpg");
+    assert.equal(updated.editorNote, "첫 발행");
+    const second = await prisma.magazineIssue.create({
+      data: { volume: 2, slug: "vol-2", publishedAt: "2003-04", pdfUrl: "/two.pdf", coverImage: "" },
+    });
+    t.after(() => prisma.magazineIssue.delete({ where: { id: second.id } }));
+    edit.set("volume", "2");
+    assert.match((await admin.updateMagazineIssue(issue.id, edit)).error, /이미 등록/);
+    edit.set("volume", "3");
+    edit.delete("coverUrl");
+    edit.set("pdf", new File(["bad"], "broken.pdf", { type: "application/pdf" }));
+    assert.match((await admin.updateMagazineIssue(issue.id, edit)).error, /PDF/);
+    const unchanged = await prisma.magazineIssue.findUniqueOrThrow({ where: { id: issue.id } });
+    assert.equal(unchanged.pdfUrl, issue.pdfUrl);
+    assert.equal(unchanged.volume, 1);
+    edit.set("pdf", new File(["%PDF-1.5"], "replacement.pdf", { type: "application/pdf" }));
+    const replaced = await admin.updateMagazineIssue(issue.id, edit);
+    assert.equal(replaced.slug, "vol-3");
+    assert.equal(replaced.coverImage, "/magazine/cover.jpg");
+    assert.notEqual(replaced.pdfUrl, issue.pdfUrl);
+    assert.equal(replaced.published, false);
+    edit.delete("pdf");
+    edit.set("coverUrl", "");
+    edit.set("editorNote", "");
+    const automatic = await admin.updateMagazineIssue(issue.id, edit);
+    assert.equal(automatic.coverImage, "");
+    assert.equal(automatic.editorNote, "");
+    assert.equal(automatic.pdfUrl, replaced.pdfUrl);
+    assert.equal(await prisma.magazineIssue.count(), 2);
   });
 });

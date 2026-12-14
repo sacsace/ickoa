@@ -48,7 +48,7 @@ export default async function MagazineIssuePage({
   return (
     <>
       <PageHeader
-        title={`${magazineMeta.nameKo} · Vol.${issue.volume}`}
+        title={`${issue.title} · Vol.${issue.volume}`}
         subtitle={`${issue.subtitle} · ${issue.publishedAt}`}
         backHref="/magazine"
       />
@@ -69,7 +69,7 @@ export default async function MagazineIssuePage({
               <span className="tag-pill tag-pill-teal">{issue.publishedAt}</span>
             </div>
             {issue.editorNote && (
-              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
                 {issue.editorNote}
               </p>
             )}

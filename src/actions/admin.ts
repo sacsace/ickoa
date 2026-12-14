@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { magazineCoverImage, magazineMeta } from "@/data/dynamic-korean";
+import { magazineCoverError, MAX_PDF_BYTES } from "@/lib/magazine-size";
 import { appendMagazinePart, finishMagazinePdf } from "@/lib/magazine-upload";
-import { MAX_COVER_BYTES } from "@/lib/magazine-size";
-import { magazineMeta } from "@/data/dynamic-korean";
 import { auth } from "@/lib/auth";
 import { parseEventDate } from "@/lib/event-time";
 import { revalidateHome } from "@/lib/home-cache";
@@ -1079,71 +1079,86 @@ export async function uploadMagazinePart(id: string, size: number, offset: numbe
 }
 
 export async function createMagazineIssue(formData: FormData) {
+  return saveMagazineIssue(formData);
+}
+
+export async function updateMagazineIssue(id: string, formData: FormData) {
+  if (!id) throw new Error("한인회보를 찾을 수 없습니다.");
+  return saveMagazineIssue(formData, id);
+}
+
+async function saveMagazineIssue(formData: FormData, id?: string) {
   const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
 
-  const volume = parseInt(String(formData.get("volume")), 10);
+  const current = id ? await prisma.magazineIssue.findUnique({ where: { id } }) : null;
+  if (id && !current) return { error: "한인회보를 찾을 수 없습니다." };
+  const volume = Number(formData.get("volume"));
   const publishedAt = String(formData.get("publishedAt") ?? "").trim();
-  const title = String(formData.get("title") ?? "").trim() || magazineMeta.nameKo;
-  const subtitle = String(formData.get("subtitle") ?? "재인도 첸나이 한인회보").trim();
-  const editorNote = String(formData.get("editorNote") ?? "").trim() || null;
-  const pdfFile = formData.get("pdf") as File | null;
-  const coverFile = formData.get("cover") as File | null;
-  const coverUrlInput = String(formData.get("coverUrl") ?? "").trim();
+  const title = String(formData.get("title") ?? current?.title ?? "").trim() || magazineMeta.nameKo;
+  const subtitle = String(formData.get("subtitle") ?? current?.subtitle ?? "재인도 첸나이 한인회보").trim();
+  // An explicit empty note must not restore the bundled issue's default text.
+  const editorNote = formData.has("editorNote")
+    ? String(formData.get("editorNote")).trim()
+    : current?.editorNote ?? null;
+  const documentFile = formData.get("pdf");
+  const coverFile = formData.get("cover");
+  const coverUrlInput = String(formData.get("coverUrl") ?? current?.coverImage ?? "").trim();
 
-  if (!volume || Number.isNaN(volume)) {
-    throw new Error("호수(volume)를 입력해 주세요.");
+  if (!Number.isInteger(volume) || volume < 1 || volume > 2147483647) {
+    return { error: "호수는 1 이상의 정수로 입력해 주세요." };
   }
-  if (!publishedAt) {
-    throw new Error("발행일(YYYY-MM)을 입력해 주세요.");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(publishedAt)) {
+    return { error: "발행월을 YYYY-MM 형식으로 입력해 주세요." };
   }
   const stagedPdf = formData.has("pdfId");
-  if (!stagedPdf && (!pdfFile || pdfFile.size === 0)) {
-    throw new Error("PDF 파일을 선택해 주세요.");
+  if (!current && !stagedPdf && !(documentFile instanceof File)) {
+    return { error: "PDF 파일을 선택해 주세요." };
   }
-  if (!stagedPdf && pdfFile?.type !== "application/pdf") {
-    throw new Error("PDF 파일만 업로드할 수 있습니다.");
+  if (coverFile instanceof File && coverFile.size > 0) {
+    const message = magazineCoverError(coverFile);
+    if (message) return { error: message };
+  } else if (formData.has("coverUrl") && coverUrlInput && !/^(?:\/(?![\/\\])|https?:\/\/)/i.test(coverUrlInput)) {
+    return { error: "표지 이미지 URL을 확인해 주세요." };
   }
 
-  if (coverFile && coverFile.size > MAX_COVER_BYTES) throw new Error("표지 이미지는 최대 25MB까지 등록할 수 있습니다.");
-  const existing = await prisma.magazineIssue.findUnique({ where: { volume } });
-  if (existing) {
-    throw new Error(`Vol.${volume}은(는) 이미 등록되어 있습니다.`);
+  const slug = current?.volume === volume ? current.slug : `vol-${volume}`;
+  const duplicate = await prisma.magazineIssue.findFirst({
+    where: { OR: [{ volume }, { slug }], ...(id ? { id: { not: id } } : {}) },
+    select: { id: true },
+  });
+  if (duplicate) {
+    return { error: `Vol.${volume}은(는) 이미 등록되어 있습니다.` };
   }
 
   const { uploadMagazineFile } = await import("@/lib/s3");
-  let pdfUrl: string;
+  let pdfUrl = current?.pdfUrl;
   if (stagedPdf) {
     pdfUrl = await finishMagazinePdf(session.user.id, formData);
-  } else if (pdfFile) {
-    const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
-    const pdfName = /\.pdf$/i.test(pdfFile.name) ? pdfFile.name : pdfFile.name + ".pdf";
-    pdfUrl = await uploadMagazineFile(pdfBuffer, pdfName, pdfFile.type);
-  } else {
-    throw new Error("PDF 파일을 선택해 주세요.");
+  } else if (documentFile instanceof File) {
+    if (documentFile.type !== "application/pdf" || !documentFile.size || documentFile.size > MAX_PDF_BYTES) {
+      return { error: "200MB 이하의 PDF 파일을 선택해 주세요." };
+    }
+    const bytes = Buffer.from(await documentFile.arrayBuffer());
+    if (!bytes.subarray(0, 1024).includes("%PDF-")) return { error: "유효한 PDF 파일을 선택해 주세요." };
+    const name = documentFile.name.replace(/\.pdf$/i, "") + ".pdf";
+    pdfUrl = await uploadMagazineFile(bytes, name, "application/pdf");
   }
+  if (!pdfUrl) return { error: "PDF 파일을 선택해 주세요." };
 
-  let coverImage = coverUrlInput;
-  if (coverFile && coverFile.size > 0) {
+  let coverImage = current && !formData.has("coverUrl") ? current.coverImage : magazineCoverImage(coverUrlInput);
+  if (coverFile instanceof File && coverFile.size > 0) {
     const coverBuffer = Buffer.from(await coverFile.arrayBuffer());
     coverImage = await uploadMagazineFile(coverBuffer, coverFile.name, coverFile.type);
   }
 
-  const slug = `vol-${volume}`;
-  const issue = await prisma.magazineIssue.create({
-    data: {
-      slug,
-      volume,
-      title,
-      subtitle,
-      publishedAt,
-      coverImage,
-      pdfUrl,
-      editorNote,
-      published: true,
-    },
-  });
+  const data = { slug, volume, title, subtitle, publishedAt, coverImage, pdfUrl, editorNote };
+  const issue = current
+    ? await prisma.magazineIssue.update({ where: { id: current.id }, data })
+    : await prisma.magazineIssue.create({ data: { ...data, published: true } });
 
+  if (current && current.slug !== slug) revalidateMagazine(current.slug);
   revalidateMagazine(slug);
+  revalidatePath(`/admin/magazine/${issue.id}`);
   return issue;
 }
 

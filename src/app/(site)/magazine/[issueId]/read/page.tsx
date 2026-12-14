@@ -43,7 +43,7 @@ export default async function MagazineReadPage({
   return (
     <MagazinePdfViewerLazy
       file={issue.pdfUrl}
-      title={`${magazineMeta.nameKo} · Vol.${issue.volume}`}
+      title={`${issue.title} · Vol.${issue.volume}`}
       backHref={`/magazine/${issueId}`}
       initialPage={Number.isNaN(initialPage) ? 1 : initialPage}
     />

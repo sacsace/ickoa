@@ -62,6 +62,12 @@ export function AdminMagazineDetail({ issue }: { issue: MagazineDetail }) {
       </article>
       <div className="mt-4 flex flex-wrap gap-2">
         <Link href="/admin/magazine"><Button size="sm" variant="outline">목록</Button></Link>
+        <Link
+          href={`/admin/magazine/${issue.id}?edit=1`}
+          className="inline-flex h-8 items-center rounded-[3px] bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-dark"
+        >
+          수정하기
+        </Link>
         <Button size="sm" variant="outline" disabled={isPending} onClick={() => startTransition(async () => { await toggleMagazinePublished(issue.id, !issue.published); router.refresh(); })}>{issue.published ? "비공개" : "공개"}</Button>
         <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" disabled={isPending} onClick={() => setDeleteOpen(true)}>삭제</Button>
       </div>

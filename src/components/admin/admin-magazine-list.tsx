@@ -64,7 +64,7 @@ export function AdminMagazineList({ issues }: { issues: MagazineItem[] }) {
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">발행월</th>
               <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">상태</th>
-              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
+              <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -85,6 +85,7 @@ export function AdminMagazineList({ issues }: { issues: MagazineItem[] }) {
                 <td className="px-3 py-3 text-center text-muted-foreground">{item.publishedAt}</td>
                 <td className="px-3 py-3 text-center text-muted-foreground">{item.published ? "공개" : "비공개"}</td>
                 <td className="px-3 py-3 text-center">
+                  <Link href={`/admin/magazine/${item.id}?edit=1`} className="mr-3 text-xs text-brand hover:underline">수정</Link>
                   <button type="button" disabled={isPending} onClick={() => setDeleteTarget(item)} className="text-xs text-red-600 hover:text-red-700 disabled:opacity-40">삭제</button>
                 </td>
               </tr>
