@@ -12,7 +12,7 @@ const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
 test("Album paste reads images once, preserves text paste and validates the whole selection", () => {
-  const { clipboardImages, galleryImageError } = require("@/lib/gallery-images");
+  const { clipboardMedia, galleryImageError } = require("@/lib/gallery-images");
   const png = new File(["png"], "image.png", { type: "image/png" });
   const jpeg = new File(["jpg"], "clipboard", { type: "image/jpeg" });
   const items = [
@@ -20,15 +20,35 @@ test("Album paste reads images once, preserves text paste and validates the whol
     { kind: "file", getAsFile: () => png },
     { kind: "file", getAsFile: () => jpeg },
   ];
-  assert.deepEqual(clipboardImages({ files: [], items: [items[0]] }), []);
-  assert.deepEqual(clipboardImages({ files: [png], items }), [png]);
-  const images = clipboardImages({ files: [], items });
+  assert.deepEqual(clipboardMedia({ files: [], items: [items[0]] }), []);
+  assert.deepEqual(clipboardMedia({ files: [png], items }), [png]);
+  const images = clipboardMedia({ files: [], items });
   assert.deepEqual(images.map((file) => file.name), ["image.png", "image.jpg"]);
-  assert.equal(galleryImageError([png], false), null);
-  assert.match(galleryImageError(images, false), /한 장/);
-  assert.equal(galleryImageError(images, true), null);
-  assert.match(galleryImageError([new File(["svg"], "x.svg", { type: "image/svg+xml" })], false), /JPEG/);
-  assert.match(galleryImageError([png, { type: "image/jpeg", size: 25 * 1024 * 1024 }], true), /25MB/);
+  assert.deepEqual(clipboardMedia({ files: [png, jpeg], items }).map((file) => file.type), ["image/png", "image/jpeg"]);
+  assert.equal(galleryImageError(images), null);
+  assert.match(galleryImageError([new File(["svg"], "x.svg", { type: "image/svg+xml" })]), /JPEG/);
+  assert.equal(galleryImageError([png, { type: "image/jpeg", size: 25 * 1024 * 1024 }]), null);
+});
+
+test("Album videos have an independent per-file limit and keep their order on paste", () => {
+  const { galleryMediaError, galleryVideoType, clipboardMedia, isGalleryVideo } = require("@/lib/gallery-images");
+  const { MAX_UPLOAD_BYTES } = require("@/lib/upload-size");
+  const clip = new File(["sample"], "clip.MOV");
+  const still = new File(["still"], "photo.png", { type: "image/png" });
+  assert.equal(galleryVideoType(clip), "mov");
+  assert.deepEqual(clipboardMedia({ files: [clip, still] }), [clip, still]);
+  assert.equal(isGalleryVideo("/uploads/clip.MOV?version=2"), true);
+  const movie = { type: "video/mp4", size: MAX_UPLOAD_BYTES };
+  assert.equal(galleryMediaError([movie, movie, still]), null);
+  assert.match(galleryMediaError([{ ...movie, size: MAX_UPLOAD_BYTES + 1 }]), /200MB/);
+});
+
+test("Album uploads leave photos at or below 25 MB untouched", async () => {
+  const { prepareGalleryPhotos } = require("@/lib/compress-gallery-images");
+  const { MAX_GALLERY_BYTES } = require("@/lib/gallery-images");
+  const files = [{ type: "image/jpeg", size: MAX_GALLERY_BYTES - 100 }, { type: "image/png", size: 100 }];
+  assert.equal(await prepareGalleryPhotos(files, assert.fail), files);
+  await assert.rejects(prepareGalleryPhotos([{ type: "image/png", size: 0 }], assert.fail), /내용이 없는/);
 });
 
 test("List search accepts repeated parameters and handles optional fields and numbers", () => {
@@ -540,6 +560,124 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(responses.filter((r) => r.status === 400).length, 7);
     assert.equal((await scan(randomUUID())).status, 404);
     assert.equal((await scan(" ")).status, 400);
+  });
+
+  await t.test("Gallery creates a multi-photo album in order, reuses the first cover and appends more images", async (t) => {
+    const { isS3Enabled } = require("@/lib/s3");
+    if (isS3Enabled()) return t.skip("Only run against local upload storage");
+    const { serveUploadedFile } = require("@/lib/serve-upload");
+    const category = await prisma.galleryCategory.create({ data: { name: "Upload", slug: randomUUID() } });
+    const previous = process.env.UPLOAD_ROOT;
+    const root = mkdtempSync(join(tmpdir(), "ickoa-album-"));
+    process.env.UPLOAD_ROOT = root;
+    t.after(async () => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+      await prisma.galleryAlbum.deleteMany({ where: { category: category.slug } });
+      await prisma.galleryCategory.delete({ where: { id: category.id } });
+    });
+    const form = new FormData();
+    form.set("category", category.slug);
+    form.set("title", "Album test");
+    const photo = (data) => new File([data], "image.png", { type: "image/png" });
+    for (const data of ["one", "two", "three"]) form.append("photos", photo(data));
+    const album = await admin.createGalleryAlbum(form);
+    const created = await gallery.getGalleryAlbumBySlug(album.slug);
+    assert.equal(created.photos.length, 3);
+    assert.equal(created.cover, created.photos[0].src);
+    assert.equal(new Set(created.photos.map((p) => p.src)).size, 3);
+    assert.equal((await gallery.getGalleryAlbumPreviews())[0].photoCount, 3);
+    const extra = new FormData();
+    extra.set("albumId", album.id);
+    extra.append("photos", photo("four"));
+    extra.append("photos", photo("five"));
+    assert.equal((await admin.addGalleryPhoto(extra)).count, 2);
+    const saved = await gallery.getGalleryAlbumBySlug(album.slug);
+    const data = await Promise.all(saved.photos.map(async ({ src }) =>
+      (await serveUploadedFile("uploads", [src.split("/").pop()])).text()));
+    assert.deepEqual(data, ["one", "two", "three", "four", "five"]);
+    form.append("photos", new File(["bad"], "bad.txt", { type: "text/plain" }));
+    await assert.rejects(admin.createGalleryAlbum(form), /JPEG/);
+    assert.equal(await prisma.galleryAlbum.count({ where: { category: category.slug } }), 1);
+    form.delete("photos");
+    form.set("coverUrl", "/old-cover.jpg");
+    assert.equal((await admin.createGalleryAlbum(form)).cover, "/old-cover.jpg");
+  });
+
+  await t.test("Gallery orders by album date before limiting, breaks ties by creation time and reorders edits", async (t) => {
+    const category = await prisma.galleryCategory.create({ data: { name: "Dates", slug: randomUUID() } });
+    t.after(async () => {
+      await prisma.galleryAlbum.deleteMany({ where: { category: category.slug } });
+      await prisma.galleryCategory.delete({ where: { id: category.id } });
+    });
+    async function create(title, date) {
+      const form = new FormData();
+      form.set("category", category.slug);
+      form.set("title", title);
+      form.set("albumDate", date);
+      form.set("coverUrl", "/photo.jpg");
+      return admin.createGalleryAlbum(form);
+    }
+    const older = await create("Older", "2024-02-29");
+    await create("First", "2026-02-01");
+    const latest = await create("Second", "2026-02-01");
+    await assert.rejects(create("Invalid", "2026-02-29"), /앨범 날짜/);
+    const titles = (albums) => albums.map((item) => item.title);
+    assert.deepEqual(titles(await gallery.getGalleryAlbums()), ["Second", "First", "Older"]);
+    assert.deepEqual(titles(await gallery.getAllGalleryAlbumsAdmin()), ["Second", "First", "Older"]);
+    assert.deepEqual(titles(await gallery.getGalleryAlbumPreviews(1)), [latest.title]);
+    const edited = await admin.updateGalleryAlbum(older.id, { title: older.title, albumDate: "2026-03-10" });
+    assert.equal(edited.createdAt.getTime(), older.createdAt.getTime());
+    assert.equal((await gallery.getGalleryAlbumBySlug(older.slug)).albumDate, "2026-03-10");
+    assert.deepEqual(titles(await gallery.getGalleryAlbumPreviews(2)), ["Older", "Second"]);
+    assert.deepEqual(titles(await gallery.getAllGalleryAlbumsAdmin()), ["Older", "Second", "First"]);
+  });
+
+  await t.test("Gallery uploads mixed files in order, streams video ranges and rejects invalid or reused uploads", async (t) => {
+    if (require("@/lib/s3").isS3Enabled()) return t.skip("Only run against local upload storage");
+    const { appendGalleryMedia } = require("@/lib/send-gallery-media");
+    const { PART_BYTES } = require("@/lib/upload-size");
+    const { GET } = require("@/app/uploads/[...path]/route");
+    const category = await prisma.galleryCategory.create({ data: { name: "Video", slug: randomUUID() } });
+    const previous = process.env.UPLOAD_ROOT;
+    const root = mkdtempSync(join(tmpdir(), "ickoa-video-"));
+    process.env.UPLOAD_ROOT = root;
+    t.after(async () => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+      await prisma.galleryAlbum.deleteMany({ where: { category: category.slug } });
+      await prisma.galleryCategory.delete({ where: { id: category.id } });
+    });
+    const mixed = new FormData();
+    mixed.set("category", category.slug);
+    mixed.set("title", "Movie");
+    const bad = new File(["not a video"], "video.mp4", { type: "video/mp4" });
+    await assert.rejects(appendGalleryMedia(mixed, [bad], () => {}), /동영상 전송/);
+    const video = new File([Buffer.from([0,0,0,20]), "ftypisom", new Uint8Array(PART_BYTES)], "clip.mp4", { type: "video/mp4" });
+    const still = new File(["still"], "image.jpg", { type: "image/jpeg" });
+    await appendGalleryMedia(mixed, [video, still], () => {});
+    const album = await admin.createGalleryAlbum(mixed);
+    assert.match(album.cover, /\.mp4$/);
+    await assert.rejects(admin.createGalleryAlbum(mixed));
+    const extra = new FormData();
+    extra.set("albumId", album.id);
+    const webm = new File([Buffer.from("1a45dfa3","hex"), "    webm"], "test.webm", { type: "video/webm" });
+    await appendGalleryMedia(extra, [webm], () => {});
+    assert.equal((await admin.addGalleryPhoto(extra)).count, 1);
+    const result = await gallery.getGalleryAlbumBySlug(album.slug);
+    assert.deepEqual(result.photos.map((photo) => photo.src.split(".").pop()), ["mp4", "jpg", "webm"]);
+    const stream = (range) => GET(new Request("http://localhost" + album.cover, { headers: { range } }),
+      { params: Promise.resolve({ path: [album.cover.split("/").pop()] }) });
+    const response = await stream("bytes=4-7");
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-type"), "video/mp4");
+    assert.equal(response.headers.get("content-range"), "bytes 4-7/" + video.size);
+    assert.equal(await response.text(), "ftyp");
+    assert.equal((await stream("bytes=" + video.size + "-")).status, 416);
+    await admin.deleteGalleryPhoto(result.photos[0].id);
+    assert.equal((await gallery.getGalleryAlbumBySlug(album.slug)).cover, result.photos[1].src);
   });
 
   await t.test("Gallery hides unpublished albums, preserves custom covers and replaces deleted photos", async (t) => {

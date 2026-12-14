@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import { GalleryThumbnail } from "./gallery-thumbnail";
+import { isGalleryVideo } from "@/lib/gallery-images";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
@@ -31,13 +32,14 @@ export function AlbumDetailClient({ album }: { album: GalleryAlbum }) {
       </Link>
 
       <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{title}</h1>
+      {album.albumDate && <time dateTime={album.albumDate} className="mt-3 block text-sm text-muted-foreground">{album.albumDate}</time>}
       <p className="mt-3 text-muted-foreground">{desc}</p>
 
       <div className="my-5 ml-auto max-w-md">
         <ListSearchInput query={query} onQueryChange={(value) => {
           setLightboxIdx(null);
           setQuery(value);
-        }} placeholder={locale === "ko" ? "사진 설명, 날짜 검색" : "Search photos by caption or date"} />
+        }} placeholder={locale === "ko" ? "사진·동영상 설명, 날짜 검색" : "Search by caption or date"} />
       </div>
       {!photos.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">
@@ -48,11 +50,14 @@ export function AlbumDetailClient({ album }: { album: GalleryAlbum }) {
         {photos.map((photo, i) => (
           <button
             key={photo.id}
+            aria-label={photo.caption || (isGalleryVideo(photo.src)
+              ? (locale === "ko" ? "동영상 재생" : "Play video")
+              : (locale === "ko" ? "사진 보기" : "View photo")) + ` ${i + 1}`}
             onClick={() => setLightboxIdx(i)}
             className="group mb-3 block w-full break-inside-avoid md:mb-4"
           >
             <div className={`relative w-full overflow-hidden rounded-xl md:rounded-2xl ${i % 3 === 0 ? "aspect-[3/4]" : "aspect-square"}`}>
-              <Image
+              <GalleryThumbnail
                 src={photo.src}
                 alt={photo.caption}
                 fill

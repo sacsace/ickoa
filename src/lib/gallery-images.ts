@@ -1,13 +1,38 @@
-const imageExtensions: Record<string, string> = {
+import { MAX_UPLOAD_BYTES } from "./upload-size";
+
+export const imageExtensions: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
 };
 
-export const galleryImageAccept = Object.keys(imageExtensions).join(",");
+export const galleryMediaAccept = [
+  ...Object.keys(imageExtensions), "video/mp4", "video/webm", "video/quicktime", ".mp4", ".webm", ".mov",
+].join(",");
 
-export function clipboardImages(data: DataTransfer): File[] {
+export function galleryVideoType(file: File) {
+  if (file.type === "video/mp4") return "mp4";
+  if (file.type === "video/webm") return "webm";
+  if (file.type === "video/quicktime") return "mov";
+  if (!file.type || file.type === "application/octet-stream") {
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (ext === "mp4" || ext === "mov" || ext === "webm") return ext;
+  }
+  return null;
+}
+
+export function isGalleryVideo(src: string) {
+  return /\.(mp4|webm|mov)(?:[?#]|$)/i.test(src);
+}
+// Leave room for the rest of the form in the 26 MB server action request.
+export const MAX_GALLERY_BYTES = 25 * 1024 * 1024;
+
+export function galleryBytes(files: File[]) {
+  return files.reduce((sum, file) => sum + file.size, 0);
+}
+
+export function clipboardMedia(data: DataTransfer): File[] {
   // Browsers can expose the same image in both collections.
   const files = Array.from(data.files);
   if (!files.length) {
@@ -17,7 +42,7 @@ export function clipboardImages(data: DataTransfer): File[] {
       if (file) files.push(file);
     }
   }
-  return files.filter((file) => file.type.startsWith("image/")).map((file) => {
+  return files.filter((file) => file.type.startsWith("image/") || galleryVideoType(file)).map((file) => {
     // The upload route determines the response type from the filename.
     const ext = imageExtensions[file.type];
     const suffix = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase().replace(/^jpeg$/, "jpg");
@@ -26,15 +51,18 @@ export function clipboardImages(data: DataTransfer): File[] {
   });
 }
 
-export function galleryImageError(files: File[], multiple: boolean) {
-  if (!multiple && files.length > 1) return "표지 이미지는 한 장만 선택해 주세요.";
+export function galleryMediaError(files: File[]) {
+  if (files.some((file) => !file.size)) return "내용이 없는 파일은 사용할 수 없습니다.";
+  if (files.some((file) => galleryVideoType(file) && file.size > MAX_UPLOAD_BYTES)) {
+    return "동영상은 파일당 최대 200MB까지 등록할 수 있습니다.";
+  }
+  return galleryImageError(files.filter((file) => !galleryVideoType(file)));
+}
+
+export function galleryImageError(files: File[]) {
   if (files.some((file) => !Object.hasOwn(imageExtensions, file.type))) {
-    return "JPEG, PNG, WebP, GIF 이미지만 사용할 수 있습니다.";
+    return "사진은 JPEG, PNG, WebP, GIF 형식, 동영상은 MP4, WebM, MOV 형식을 선택해 주세요.";
   }
   if (files.some((file) => !file.size)) return "내용이 없는 이미지 파일은 사용할 수 없습니다.";
-  // Leave room for the rest of the form in the 26 MB server action request.
-  if (files.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
-    return "한 번에 최대 25MB까지 업로드할 수 있습니다.";
-  }
   return null;
 }

@@ -14,6 +14,8 @@ import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { firstImageSrcFromHtml, newsCoverImage } from "@/lib/sanitize-html";
+import { galleryBytes, galleryImageError, MAX_GALLERY_BYTES } from "@/lib/gallery-images";
+import { appendUploadPart, finishUpload } from "@/lib/upload-parts";
 import { getAdminUser } from "@/lib/session-kind";
 import { Prisma, type Role } from "@prisma/client";
 
@@ -1355,8 +1357,61 @@ export async function deleteBanner(id: string) {
   revalidatePath(`/admin/banners/${id}`);
 }
 
+export async function uploadGalleryVideoPart(
+  id: string, ext: "mp4" | "webm" | "mov", size: number, offset: number, data: FormData,
+) {
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const part = data.get("part");
+  if (!(part instanceof File) || (ext !== "mp4" && ext !== "mov" && ext !== "webm")) {
+    return "MP4, WebM 또는 MOV 파일을 선택해 주세요.";
+  }
+  try {
+    await appendUploadPart({ scope: `gallery-${ext}`, adminId: session.user.id, id, size }, offset, part, (header) => {
+      if (header.length < 12) return false;
+      if (ext === "webm") return header.readUInt32BE(0) === 0x1a45dfa3 && header.includes("webm");
+      return header.toString("latin1", 4, 8) === "ftyp" &&
+        /^(isom|iso\d|mp4[12]|avc1|qt  |M4V |MSNV|dash|3gp\w|F4V |XAVC)$/i.test(header.toString("latin1", 8, 12));
+    });
+    return null;
+  } catch {
+    return "동영상 전송에 실패했습니다. 파일 형식과 크기(최대 200MB)를 확인하고 다시 시도해 주세요.";
+  }
+}
+
+async function storeGalleryMedia(adminId: string, entries: FormDataEntryValue[]) {
+  const files = entries.filter((entry): entry is File => entry instanceof File);
+  const error = galleryImageError(files);
+  if (error) throw new Error(error);
+  if (galleryBytes(files) > MAX_GALLERY_BYTES) throw new Error("사진 합계가 25MB를 초과했습니다.");
+  const { uploadGalleryFile, storeGalleryVideo } = await import("@/lib/s3");
+  const sources: string[] = [];
+  for (const entry of entries) {
+    if (entry instanceof File) {
+      sources.push(await uploadGalleryFile(Buffer.from(await entry.arrayBuffer()), entry.type));
+      continue;
+    }
+    const [id, ext, bytes, ...extra] = entry.split(":");
+    if (extra.length || (ext !== "mp4" && ext !== "mov" && ext !== "webm")) {
+      throw new Error("동영상 업로드 정보를 확인해 주세요.");
+    }
+    const size = Number(bytes);
+    sources.push(await finishUpload({ scope: `gallery-${ext}`, adminId, id, size },
+      (source) => storeGalleryVideo(source, size, ext)));
+  }
+  return sources;
+}
+
+function parseAlbumDate(value: string) {
+  const day = new Date(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000") ||
+      !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) {
+    throw new Error("앨범 날짜를 확인해 주세요.");
+  }
+  return day;
+}
+
 export async function createGalleryAlbum(formData: FormData) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
 
   const { slugifyGallery } = await import("@/lib/gallery-data");
   const title = String(formData.get("title") ?? "").trim();
@@ -1364,7 +1419,9 @@ export async function createGalleryAlbum(formData: FormData) {
   const rawSlug = String(formData.get("slug") ?? "").trim();
   const category = String(formData.get("category") ?? "ickoa").trim();
   const coverUrl = String(formData.get("coverUrl") ?? "").trim();
-  const coverFile = formData.get("cover") as File | null;
+  const photos = formData.getAll("photos");
+  const albumDate = formData.has("albumDate") ? parseAlbumDate(String(formData.get("albumDate"))) : undefined;
+  const coverFile = formData.get("cover");
 
   if (!title) throw new Error("제목을 입력해 주세요.");
 
@@ -1377,17 +1434,12 @@ export async function createGalleryAlbum(formData: FormData) {
     slug = `${baseSlug}-${n++}`;
   }
 
-  let cover = coverUrl;
-  if (coverFile && coverFile.size > 0) {
-    if (!IMAGE_TYPES.has(coverFile.type)) throw new Error("이미지 파일만 업로드할 수 있습니다.");
-    const { uploadGalleryFile } = await import("@/lib/s3");
-    cover = await uploadGalleryFile(
-      Buffer.from(await coverFile.arrayBuffer()),
-      coverFile.name,
-      coverFile.type,
-    );
+  const sources = await storeGalleryMedia(session.user.id, photos);
+  let cover = sources[0] || coverUrl;
+  if (!sources.length && coverFile instanceof File && coverFile.size) {
+    [cover] = await storeGalleryMedia(session.user.id, [coverFile]);
   }
-  if (!cover) throw new Error("표지 이미지를 업로드하거나 URL을 입력해 주세요.");
+  if (!cover) throw new Error("사진이나 동영상을 추가하거나 표지 URL을 입력해 주세요.");
 
   const maxOrder = await prisma.galleryAlbum.aggregate({ _max: { order: true } });
 
@@ -1398,6 +1450,8 @@ export async function createGalleryAlbum(formData: FormData) {
       titleEn: titleEn || title,
       cover,
       category,
+      albumDate,
+      photos: { create: sources.map((src, order) => ({ src, order })) },
       order: (maxOrder._max.order ?? -1) + 1,
     },
   });
@@ -1410,6 +1464,7 @@ export async function updateGalleryAlbum(
   id: string,
   data: {
     title: string;
+    albumDate?: string;
     titleEn?: string;
     slug?: string;
     description?: string;
@@ -1450,7 +1505,10 @@ export async function updateGalleryAlbum(
 
   const album = await prisma.galleryAlbum.update({
     where: { id },
-    data: { title, titleEn, slug, description, descriptionEn, category },
+    data: {
+      title, titleEn, slug, description, descriptionEn, category,
+      albumDate: data.albumDate === undefined ? undefined : parseAlbumDate(data.albumDate),
+    },
   });
 
   revalidateGallery(album.id, album.slug);
@@ -1459,68 +1517,35 @@ export async function updateGalleryAlbum(
 }
 
 export async function addGalleryPhoto(formData: FormData) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
 
   const albumId = String(formData.get("albumId") ?? "");
   const caption = String(formData.get("caption") ?? "").trim();
   const photoUrl = String(formData.get("photoUrl") ?? "").trim();
 
-  const files = [
-    ...formData.getAll("photos"),
-    ...formData.getAll("photo"),
-  ].filter((f): f is File => f instanceof File && f.size > 0);
+  const files = [...formData.getAll("photos"), ...formData.getAll("photo")];
 
   if (files.length === 0 && !photoUrl) {
-    throw new Error("사진 파일 또는 URL을 입력해 주세요.");
+    throw new Error("사진이나 동영상 또는 URL을 입력해 주세요.");
   }
-  for (const file of files) {
-    if (!IMAGE_TYPES.has(file.type)) {
-      throw new Error(`이미지 파일만 업로드할 수 있습니다. (${file.name})`);
-    }
-  }
-
-  const { uploadGalleryFile } = await import("@/lib/s3");
   const album = await prisma.galleryAlbum.findUnique({ where: { id: albumId } });
   if (!album) throw new Error("앨범을 찾을 수 없습니다.");
 
+  const sources = files.length ? await storeGalleryMedia(session.user.id, files) : [photoUrl];
   const maxOrder = await prisma.galleryPhoto.aggregate({
     where: { albumId },
     _max: { order: true },
   });
-  let nextOrder = (maxOrder._max.order ?? -1) + 1;
-
-  for (const file of files) {
-    const src = await uploadGalleryFile(
-      Buffer.from(await file.arrayBuffer()),
-      file.name,
-      file.type,
-    );
-    await prisma.galleryPhoto.create({
-      data: {
-        albumId,
-        src,
-        caption,
-        order: nextOrder++,
-      },
-    });
-  }
-
-  if (files.length === 0 && photoUrl) {
-    await prisma.galleryPhoto.create({
-      data: {
-        albumId,
-        src: photoUrl,
-        caption,
-        order: nextOrder++,
-      },
-    });
-  }
+  const nextOrder = (maxOrder._max.order ?? -1) + 1;
+  await prisma.galleryPhoto.createMany({
+    data: sources.map((src, index) => ({ albumId, src, caption, order: nextOrder + index })),
+  });
 
   const { ensureSafeGallerySlug } = await import("@/lib/gallery-data");
   const repaired = await ensureSafeGallerySlug(albumId);
 
   revalidateGallery(albumId, repaired?.slug ?? album.slug);
-  return { count: files.length || 1 };
+  return { count: sources.length };
 }
 
 export async function deleteGalleryAlbum(id: string) {

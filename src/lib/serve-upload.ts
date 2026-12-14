@@ -1,6 +1,7 @@
 import { readFile, stat } from "fs/promises";
 import path from "path";
 import { getUploadRootPath } from "@/lib/s3";
+import { streamMediaFile } from "@/lib/stream-media-file";
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -12,9 +13,10 @@ const MIME: Record<string, string> = {
   pdf: "application/pdf",
   mp4: "video/mp4",
   webm: "video/webm",
+  mov: "video/quicktime",
 };
 
-export async function serveUploadedFile(folder: string, segments: string[]) {
+export async function serveUploadedFile(folder: string, segments: string[], request?: Request) {
   if (!segments.length || segments.some((part) => !part || part === "." || part === "..")) {
     return new Response("Not found", { status: 404 });
   }
@@ -29,8 +31,11 @@ export async function serveUploadedFile(folder: string, segments: string[]) {
   try {
     const info = await stat(abs);
     if (!info.isFile()) return new Response("Not found", { status: 404 });
-    const data = await readFile(abs);
     const ext = path.extname(abs).slice(1).toLowerCase();
+    if (request && MIME[ext]?.startsWith("video/")) {
+      return streamMediaFile(request, abs, info.size, MIME[ext]);
+    }
+    const data = await readFile(abs);
     return new Response(data, {
       headers: {
         "Content-Type": MIME[ext] ?? "application/octet-stream",

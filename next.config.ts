@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 // Admin requests pass through the proxy before reaching the action. Leave
-// room for multipart fields around a 25 MiB cover. PDFs use smaller parts.
+// room for multipart fields around 25 MiB of photos. PDFs and album videos use 8 MiB parts.
 const adminBodyLimit = "26mb";
 
 const nextConfig: NextConfig = {

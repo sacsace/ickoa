@@ -12,6 +12,8 @@ import {
 
 export { galleryAlbumPathId, isSafeGallerySlug, slugifyGallery } from "@/lib/gallery-slug";
 
+const newestAlbums = [{ albumDate: "desc" }, { createdAt: "desc" }, { id: "desc" }] as const;
+
 function decodeSlugParam(raw: string) {
   let value = raw;
   try {
@@ -24,6 +26,7 @@ function decodeSlugParam(raw: string) {
 
 function mapAlbum(album: {
   id: string;
+  albumDate: Date;
   slug: string;
   title: string;
   titleEn: string;
@@ -52,6 +55,7 @@ function mapAlbum(album: {
     );
   return {
     id: galleryAlbumPathId(album),
+    albumDate: album.albumDate.toISOString().slice(0, 10),
     title: album.title,
     titleEn: album.titleEn,
     description: album.description,
@@ -73,7 +77,7 @@ export async function getGalleryAlbums(): Promise<GalleryAlbum[]> {
     const albums = await prisma.galleryAlbum.findMany({
       where: { published: true },
       include: { photos: true },
-      orderBy: { order: "asc" },
+      orderBy: [...newestAlbums],
     });
     if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums;
     return albums.map(mapAlbum);
@@ -87,9 +91,10 @@ export async function getGalleryAlbumPreviews(limit = 5): Promise<GalleryAlbum[]
   try {
     const albums = await prisma.galleryAlbum.findMany({
       where: { published: true },
-      orderBy: { order: "asc" },
+      orderBy: [...newestAlbums],
       take: limit,
       include: {
+        _count: { select: { photos: true } },
         photos: {
           orderBy: { order: "asc" },
           take: 1,
@@ -97,7 +102,7 @@ export async function getGalleryAlbumPreviews(limit = 5): Promise<GalleryAlbum[]
       },
     });
     if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums.slice(0, limit);
-    return albums.map(mapAlbum);
+    return albums.map((album) => ({ ...mapAlbum(album), photoCount: album._count.photos }));
   } catch {
     return [];
   }
@@ -130,8 +135,8 @@ export async function getGalleryAlbumBySlug(slug: string): Promise<GalleryAlbum 
 
 export async function getAllGalleryAlbumsAdmin() {
   return prisma.galleryAlbum.findMany({
-    include: { photos: { orderBy: { order: "asc" } } },
-    orderBy: { order: "asc" },
+    include: { _count: { select: { photos: true } } },
+    orderBy: [...newestAlbums],
   });
 }
 

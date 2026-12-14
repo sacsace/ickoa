@@ -9,6 +9,8 @@ import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
 import { Button } from "@/components/ui/button";
 import { galleryAlbumPathId } from "@/lib/gallery-slug";
+import { appendGalleryMedia } from "@/lib/send-gallery-media";
+import { isGalleryVideo } from "@/lib/gallery-images";
 import {
   addGalleryPhoto,
   deleteGalleryAlbum,
@@ -19,6 +21,7 @@ import {
 
 type AlbumDetail = {
   id: string;
+  albumDate: Date;
   slug: string;
   title: string;
   titleEn: string;
@@ -46,9 +49,11 @@ export function AdminGalleryDetail({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [photoCaption, setPhotoCaption] = useState("");
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoProgress, setPhotoProgress] = useState("");
   const [deletePhotoTarget, setDeletePhotoTarget] = useState<{ id: string; caption: string } | null>(null);
   const [meta, setMeta] = useState({
     title: album.title,
+    albumDate: album.albumDate.toISOString().slice(0, 10),
     titleEn: album.titleEn,
     slug: album.slug,
     description: album.description,
@@ -57,13 +62,14 @@ export function AdminGalleryDetail({
   });
 
   const albumMetaKey = JSON.stringify([
-    album.id, album.title, album.titleEn, album.slug, album.description, album.descriptionEn, album.category,
+    album.id, album.title, album.titleEn, album.slug, album.description, album.descriptionEn, album.category, album.albumDate,
   ]);
   const [previousAlbumMetaKey, setPreviousAlbumMetaKey] = useState(albumMetaKey);
   if (albumMetaKey !== previousAlbumMetaKey) {
     setPreviousAlbumMetaKey(albumMetaKey);
     setMeta({
       title: album.title,
+      albumDate: album.albumDate.toISOString().slice(0, 10),
       titleEn: album.titleEn,
       slug: album.slug,
       description: album.description,
@@ -89,21 +95,24 @@ export function AdminGalleryDetail({
   function handleAddPhoto() {
     setError(null);
     if (photoFiles.length === 0) {
-      setError("이미지 파일을 선택해 주세요.");
+      setError("사진이나 동영상을 선택해 주세요.");
       return;
     }
     const fd = new FormData();
     fd.set("albumId", album.id);
     fd.set("caption", photoCaption);
-    for (const file of photoFiles) fd.append("photos", file);
     startTransition(async () => {
       try {
+        await appendGalleryMedia(fd, photoFiles, setPhotoProgress);
+        setPhotoProgress("업로드 중…");
         await addGalleryPhoto(fd);
         setPhotoCaption("");
         setPhotoFiles([]);
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "사진 추가 실패");
+        setError(err instanceof Error ? err.message : "파일 추가 실패");
+      } finally {
+        setPhotoProgress("");
       }
     });
   }
@@ -193,6 +202,14 @@ export function AdminGalleryDetail({
               />
             )}
           </div>
+          <div>
+            <label htmlFor="album-date" className="mb-1 block text-xs text-muted-foreground">앨범 날짜 *</label>
+            <input id="album-date" type="date" required max="9999-12-31"
+              value={meta.albumDate}
+              onChange={(e) => setMeta({ ...meta, albumDate: e.target.value })}
+              className="h-10 w-full border border-border bg-background px-3 text-sm"
+            />
+          </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs text-muted-foreground">설명 (한국어)</label>
             <textarea
@@ -214,7 +231,7 @@ export function AdminGalleryDetail({
         </div>
         {metaError && <p className="mt-2 text-sm text-red-600">{metaError}</p>}
         <div className="mt-3">
-          <Button type="button" size="sm" disabled={isPending || !meta.title.trim()} onClick={handleSaveMeta}>
+          <Button type="button" size="sm" disabled={isPending || !meta.title.trim() || !meta.albumDate} onClick={handleSaveMeta}>
             {isPending ? "저장 중..." : "정보 저장"}
           </Button>
         </div>
@@ -223,17 +240,22 @@ export function AdminGalleryDetail({
       <div className="mb-6 flex flex-wrap gap-2">
         {album.photos.map((p) => (
           <div key={p.id} className="text-sm">
-            <div className="relative h-20 w-20 overflow-hidden bg-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local upload paths bypass next/image optimizer */}
-              <img
-                src={p.src}
-                alt={p.caption || album.title}
-                className="h-full w-full object-cover"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.opacity = "0.25";
-                }}
-              />
-            </div>
+            {isGalleryVideo(p.src) ? (
+              <video src={p.src} controls playsInline preload="metadata" aria-label={p.caption || album.title}
+                className="h-36 w-64 max-w-full bg-black" />
+            ) : (
+              <div className="relative h-20 w-20 overflow-hidden bg-muted">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local upload paths bypass next/image optimizer */}
+                <img
+                  src={p.src}
+                  alt={p.caption || album.title}
+                  className="h-full w-full object-cover"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.opacity = "0.25";
+                  }}
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setDeletePhotoTarget(p)}
@@ -244,13 +266,12 @@ export function AdminGalleryDetail({
           </div>
         ))}
         {album.photos.length === 0 && (
-          <p className="text-sm text-muted-foreground">등록된 사진이 없습니다.</p>
+          <p className="text-sm text-muted-foreground">등록된 사진이나 동영상이 없습니다.</p>
         )}
       </div>
       <div className="border border-border p-4">
-        <h3 className="mb-3 text-sm font-medium">사진 추가</h3>
+        <h3 className="mb-3 text-sm font-medium">사진·동영상 추가</h3>
         <GalleryImagePicker
-          multiple
           files={photoFiles}
           disabled={isPending || deleteOpen || deletePhotoTarget !== null}
           onChange={setPhotoFiles}
@@ -260,7 +281,7 @@ export function AdminGalleryDetail({
           <input
             value={photoCaption}
             onChange={(e) => setPhotoCaption(e.target.value)}
-            placeholder="공통 사진 설명 (선택)"
+            placeholder="공통 설명 (선택)"
             className="h-9 min-w-[160px] flex-1 border border-border bg-background px-3 text-sm"
           />
           <Button
@@ -270,9 +291,9 @@ export function AdminGalleryDetail({
             onClick={handleAddPhoto}
           >
             {isPending
-              ? "업로드 중..."
+              ? photoProgress || "업로드 중…"
               : photoFiles.length > 0
-                ? `${photoFiles.length}장 추가`
+                ? `${photoFiles.length}개 추가`
                 : "추가"}
           </Button>
         </div>
@@ -296,8 +317,8 @@ export function AdminGalleryDetail({
       />
       <AdminConfirmDialog
         open={deletePhotoTarget !== null}
-        title="사진 삭제"
-        description="이 사진을 삭제하시겠습니까?"
+        title="앨범 파일 삭제"
+        description="이 파일을 삭제하시겠습니까?"
         confirmLabel="삭제"
         destructive
         loading={isPending}

@@ -20,6 +20,7 @@ import { PortalBox } from "@/components/ui/portal-box";
 import { Button } from "@/components/ui/button";
 import { HeroSlider } from "@/components/sections/hero-slider";
 import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
+import { GalleryThumbnail } from "@/components/gallery/gallery-thumbnail";
 import type { HeroSlideData } from "@/data/hero";
 import type { GalleryAlbum } from "@/data/gallery";
 import { magazineMeta, type MagazineIssue } from "@/data/dynamic-korean";
@@ -312,7 +313,7 @@ export function PortalHome({
             {album ? (
               <Link href={`/gallery/${album.id}`} className="block p-3 hover:bg-muted">
                 <div className="relative aspect-[16/9] overflow-hidden bg-muted">
-                  <Image
+                  <GalleryThumbnail
                     src={album.cover}
                     alt={locale === "ko" ? album.title : album.titleEn}
                     fill
@@ -325,7 +326,8 @@ export function PortalHome({
                     {locale === "ko" ? album.title : album.titleEn}
                   </p>
                   <span className="shrink-0 text-[12px] text-muted-foreground">
-                    {album.photos.length}장
+                    {album.albumDate && <time dateTime={album.albumDate}>{album.albumDate} · </time>}
+                    {album.photoCount ?? album.photos.length}{isKo ? "개" : " items"}
                   </span>
                 </div>
               </Link>
@@ -342,7 +344,7 @@ export function PortalHome({
                     href={`/gallery/${item.id}`}
                     className="relative aspect-square overflow-hidden bg-muted"
                   >
-                    <Image
+                    <GalleryThumbnail
                       src={item.cover}
                       alt=""
                       fill

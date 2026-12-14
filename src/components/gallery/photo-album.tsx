@@ -12,6 +12,8 @@ import { galleryAlbums as defaultAlbums, type GalleryAlbum } from "@/data/galler
 import { cn } from "@/lib/utils";
 import { ListSearchInput } from "@/components/ui/list-search";
 import { matchesQuery } from "@/lib/list-search";
+import { isGalleryVideo } from "@/lib/gallery-images";
+import { GalleryThumbnail } from "./gallery-thumbnail";
 
 const GALLERY_CATEGORIES = ["life", "ickoa", "clubs"] as const;
 
@@ -37,7 +39,7 @@ function AlbumTile({ album, locale, span }: { album: GalleryAlbum; locale: "ko" 
     <Link href={`/gallery/${album.id}`} className={cn("group block min-h-[200px]", span)}>
       <div className="relative h-full min-h-[200px] overflow-hidden border border-border bg-muted">
         {showImage ? (
-          <Image
+          <GalleryThumbnail
             src={coverSrc}
             alt={title}
             fill
@@ -56,7 +58,8 @@ function AlbumTile({ album, locale, span }: { album: GalleryAlbum; locale: "ko" 
           </p>
           <h3 className="mt-2 font-display text-lg font-semibold text-white md:text-xl">{title}</h3>
           <p className="mt-1 flex items-center gap-1 text-xs text-white/70">
-            {album.photos.length} photos
+            {album.albumDate && <time dateTime={album.albumDate}>{album.albumDate} · </time>}
+            {album.photoCount ?? album.photos.length}{locale === "ko" ? "개" : " items"}
             <ArrowUpRight className="h-3 w-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </p>
         </div>
@@ -79,6 +82,8 @@ function Lightbox({
   onNext: () => void;
 }) {
   const photo = photos[index]!;
+  const { locale } = useLocale();
+  const isKo = locale === "ko";
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -87,30 +92,31 @@ function Lightbox({
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4"
       onClick={onClose}
     >
-      <button onClick={onClose} className="absolute right-6 top-6 text-white/60 hover:text-white">
+      <button aria-label={isKo ? "닫기" : "Close"} onClick={onClose} className="absolute right-6 top-6 z-10 text-white/60 hover:text-white">
         <X className="h-6 w-6" />
       </button>
-      <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="absolute left-4 p-3 text-white/60 hover:text-white md:left-8">
+      <button aria-label={isKo ? "이전" : "Previous"} onClick={(e) => { e.stopPropagation(); onPrev(); }} className="absolute left-4 z-10 p-3 text-white/60 hover:text-white md:left-8">
         <ChevronLeft className="h-6 w-6" />
       </button>
       <div className="relative max-h-[85vh] w-full max-w-5xl" onClick={(e) => e.stopPropagation()}>
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl">
-          <Image
-            src={photo.src}
-            alt={photo.caption}
-            fill
-            unoptimized={
-              photo.src.startsWith("/gallery/") ||
-              photo.src.startsWith("/uploads/") ||
-              photo.src.startsWith("/history/")
-            }
-            className="object-contain"
-            sizes="(max-width:1024px) calc(100vw - 2rem), 1024px"
-          />
+        <div className="relative aspect-[16/10] max-h-[75vh] w-full overflow-hidden rounded-2xl">
+          {isGalleryVideo(photo.src) ? (
+            <video key={photo.src} src={photo.src} controls autoPlay playsInline
+              aria-label={photo.caption || (isKo ? "동영상" : "Video")} className="h-full w-full object-contain" />
+          ) : (
+            <Image
+              src={photo.src}
+              alt={photo.caption}
+              fill
+              unoptimized={photo.src.startsWith("http") || /^\/(gallery|uploads|history)\//.test(photo.src)}
+              className="object-contain"
+              sizes="(max-width:1024px) calc(100vw - 2rem), 1024px"
+            />
+          )}
         </div>
         <p className="mt-4 text-center text-sm text-white/80">{photo.caption}</p>
       </div>
-      <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="absolute right-4 p-3 text-white/60 hover:text-white md:right-8">
+      <button aria-label={isKo ? "다음" : "Next"} onClick={(e) => { e.stopPropagation(); onNext(); }} className="absolute right-4 z-10 p-3 text-white/60 hover:text-white md:right-8">
         <ChevronRight className="h-6 w-6" />
       </button>
     </motion.div>
@@ -156,7 +162,7 @@ export function PhotoAlbumSection({ albums = defaultAlbums }: { albums?: Gallery
               className="snap-start shrink-0 overflow-hidden border border-border transition-[opacity] hover:opacity-90"
             >
               <div className="relative h-44 w-36 md:h-48 md:w-40">
-                <Image src={photo.src} alt={photo.caption} fill className="object-cover" sizes="160px" />
+                <GalleryThumbnail src={photo.src} alt={photo.caption} fill className="object-cover" sizes="160px" />
               </div>
             </button>
           ))}
@@ -199,7 +205,7 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
 
   const filtered = albums.filter((album) =>
     (!activeCategory || album.category === activeCategory) &&
-    matchesQuery(query, album.title, album.titleEn, album.description, album.descriptionEn, categoryLabels[locale][album.category]),
+    matchesQuery(query, album.title, album.titleEn, album.description, album.descriptionEn, album.albumDate, categoryLabels[locale][album.category]),
   );
 
   function setActiveCategory(cat: string | null) {
@@ -242,7 +248,7 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
         ))}
         <div className="ml-auto w-full md:w-80">
           <ListSearchInput query={query} onQueryChange={setQuery}
-            placeholder={locale === "ko" ? "앨범 제목, 설명, 분류 검색" : "Search albums by title, description or category"} />
+            placeholder={locale === "ko" ? "앨범 제목, 설명, 분류, 날짜 검색" : "Search albums by title, description, category or date"} />
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

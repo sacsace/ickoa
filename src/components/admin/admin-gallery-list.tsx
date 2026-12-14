@@ -21,6 +21,7 @@ type AlbumItem = {
   id: string;
   slug: string;
   title: string;
+  albumDate: Date;
   published: boolean;
   _count?: { photos: number };
   photos?: { id: string }[];
@@ -31,7 +32,7 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<AlbumItem | null>(null);
   const getSearchText = useCallback(
-    (item: AlbumItem) => `${item.title} ${item.slug}`,
+    (item: AlbumItem) => `${item.title} ${item.slug} ${item.albumDate.toISOString().slice(0, 10)}`,
     [],
   );
   const list = useAdminList(albums, getSearchText);
@@ -49,7 +50,7 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
         onPageChange={list.setPage}
         filteredCount={list.filteredCount}
         totalCount={list.totalCount}
-        searchPlaceholder="제목, 슬러그 검색..."
+        searchPlaceholder="제목, 슬러그, 날짜 검색..."
         actions={
           <>
             <Link href="/admin/gallery/categories">
@@ -70,7 +71,8 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
               <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">번호</th>
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
               <th className="w-32 px-3 py-2.5 text-center font-medium text-muted-foreground">슬러그</th>
-              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">사진</th>
+              <th aria-sort="descending" className="w-32 px-3 py-2.5 text-center font-medium text-muted-foreground">앨범 날짜 ↓</th>
+              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">파일</th>
               <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">상태</th>
                   <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
             </tr>
@@ -92,6 +94,7 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
                     <Link href={`/admin/gallery/${item.id}`} className="font-medium hover:text-brand hover:underline">{item.title}</Link>
                   </td>
                   <td className="px-3 py-3 text-center text-muted-foreground">{item.slug}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-center text-muted-foreground">{item.albumDate.toISOString().slice(0, 10)}</td>
                   <td className="px-3 py-3 text-center text-muted-foreground">{photoCount}</td>
                   <td className="px-3 py-3 text-center text-muted-foreground">{item.published ? "공개" : "비공개"}</td>
                   <td className="px-3 py-3 text-center">
@@ -114,7 +117,7 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
             })}
             {list.visible.length === 0 && (
               <AdminEmptyRow
-                colSpan={6}
+                colSpan={7}
                 message={
                   albums.length === 0 ? "등록된 앨범이 없습니다." : "검색 결과가 없습니다."
                 }
@@ -129,7 +132,7 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
         totalPages={list.totalPages}
         onPageChange={list.setPage}
       />
-      <AdminConfirmDialog open={deleteTarget !== null} title="앨범 삭제" description={deleteTarget ? `「${deleteTarget.title}」 앨범과 모든 사진을 삭제합니다.` : ""} confirmLabel="삭제" destructive loading={isPending} onConfirm={() => { if (!deleteTarget) return; startTransition(async () => { await deleteGalleryAlbum(deleteTarget.id); setDeleteTarget(null); router.refresh(); }); }} onCancel={() => setDeleteTarget(null)} />
+      <AdminConfirmDialog open={deleteTarget !== null} title="앨범 삭제" description={deleteTarget ? `「${deleteTarget.title}」 앨범과 모든 사진·동영상을 삭제합니다.` : ""} confirmLabel="삭제" destructive loading={isPending} onConfirm={() => { if (!deleteTarget) return; startTransition(async () => { await deleteGalleryAlbum(deleteTarget.id); setDeleteTarget(null); router.refresh(); }); }} onCancel={() => setDeleteTarget(null)} />
     </>
   );
 }

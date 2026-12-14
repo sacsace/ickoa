@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
+import { imageExtensions } from "./gallery-images";
 import { createReadStream } from "node:fs";
 import { copyFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
@@ -77,19 +78,28 @@ export async function uploadMagazineFile(
   return uploadToFolder(buffer, filename, mimeType, "magazine");
 }
 
-/** Keep large PDFs off the JS heap when promoting a completed upload. */
+/** Keep large files off the JS heap when promoting a completed upload. */
 export async function storeMagazinePdf(source: string, size: number, filename: string) {
   const stem = filename.replace(/\.pdf$/i, "").replace(/[^\w.-]/g, "_").slice(0, 120);
   const name = `${randomUUID()}-${stem || "issue"}.pdf`;
-  const key = `magazine/${name}`;
+  return storeLargeFile(source, size, "magazine", name, "application/pdf");
+}
+
+export function storeGalleryVideo(source: string, size: number, ext: "mp4" | "mov" | "webm") {
+  const type = ext === "mov" ? "video/quicktime" : `video/${ext}`;
+  return storeLargeFile(source, size, "uploads", `gallery-${randomUUID()}.${ext}`, type);
+}
+
+async function storeLargeFile(source: string, size: number, folder: string, name: string, type: string) {
+  const key = `${folder}/${name}`;
   if (s3) {
     await s3.send(new PutObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET!, Key: key, ContentType: "application/pdf",
+      Bucket: process.env.AWS_S3_BUCKET!, Key: key, ContentType: type,
       Body: createReadStream(source), ContentLength: size,
     }));
     return `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION ?? "ap-south-1"}.amazonaws.com/${key}`;
   }
-  const dir = path.join(getUploadRoot(), "magazine");
+  const dir = path.join(getUploadRoot(), folder);
   await mkdir(dir, { recursive: true });
   await copyFile(source, path.join(dir, name));
   return `/${key}`;
@@ -105,11 +115,10 @@ export async function uploadHeroFile(
 
 export async function uploadGalleryFile(
   buffer: Buffer,
-  filename: string,
   mimeType: string,
 ): Promise<string> {
-  // Prefer /uploads (already volume-mounted & publicly reachable on Railway).
-  return uploadToFolder(buffer, `gallery-${filename}`, mimeType, "uploads");
+  // Clipboard images often share a filename and can arrive within one millisecond.
+  return uploadToFolder(buffer, `gallery-${randomUUID()}.${imageExtensions[mimeType]}`, mimeType, "uploads");
 }
 
 export async function uploadToHistoryFolder(

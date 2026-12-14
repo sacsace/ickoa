@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getGalleryAlbumBySlug } from "@/lib/gallery-data";
 import { AlbumDetailClient } from "@/components/gallery/album-detail";
 import { createMetadata } from "@/lib/seo";
+import { isGalleryVideo } from "@/lib/gallery-images";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function generateMetadata({
     title: album.title,
     description: album.description || `${album.title} — KAIC 포토 갤러리`,
     path: `/gallery/${albumId}`,
-    image: album.cover,
+    image: isGalleryVideo(album.cover) ? undefined : album.cover,
   });
 }
 

@@ -444,10 +444,12 @@ model GalleryAlbum {
   order         Int            @default(0)
   published     Boolean        @default(true)
   photos        GalleryPhoto[]
+  albumDate     DateTime       @default(dbgenerated("((now() AT TIME ZONE 'Asia/Kolkata'::text))::date")) @db.Date
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
   @@index([category])
+  @@index([albumDate, createdAt, id])
 }
 
 model GalleryPhoto {

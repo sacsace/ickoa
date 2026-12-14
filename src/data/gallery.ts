@@ -7,11 +7,13 @@ export type GalleryPhoto = {
 
 export type GalleryAlbum = {
   id: string;
+  albumDate?: string;
   title: string;
   titleEn: string;
   description: string;
   descriptionEn: string;
   cover: string;
+  photoCount?: number;
   category: "life" | "korea" | "ickoa" | "clubs";
   photos: GalleryPhoto[];
 };
