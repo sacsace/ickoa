@@ -61,7 +61,7 @@ export default async function BusinessEditPage({
             ceoTitle: business.ceoTitle,
             contactName: business.contactName,
             contactTitle: business.contactTitle,
-            contactPhone: business.contactPhone,
+            contactPhone: business.contactPhone ?? business.phone,
             contactEmail: business.contactEmail,
             website: business.website,
             mapsUrl: business.mapsUrl,

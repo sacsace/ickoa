@@ -242,6 +242,37 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
   const gallery = require("@/lib/gallery-data");
   const magazine = require("@/lib/magazine-data");
 
+  await t.test("Edits can keep missing business fields but cannot clear existing or required new ones", async (t) => {
+    const { submitBusiness, updateOwnedBusiness } = require("@/actions/business");
+    const category = "edit-" + randomUUID();
+    await prisma.businessCategory.create({ data: { name: category, slug: category } });
+    t.after(async () => {
+      await prisma.business.deleteMany({ where: { category } });
+      await prisma.businessCategory.delete({ where: { name: category } });
+    });
+    const input = { name: "명부 기업", category, region: "미등록", address: "미등록", mapsUrl: "" };
+    const map = "https://maps.google.com/?q=13.02,80.17";
+    assert.match((await submitBusiness(input)).error, /구글 맵/);
+    assert.match((await submitBusiness({ ...input, mapsUrl: map })).error, /연락처/);
+    const item = await prisma.business.create({
+      data: { ...input, mapsUrl: null, description: "기존 별칭", hideContactPhone: true, hideContactEmail: true },
+    });
+    const edited = await updateOwnedBusiness(item.id, { ...input, website: "example.com" });
+    assert.equal(edited.website, "example.com");
+    assert.equal(edited.description, "기존 별칭");
+    assert.equal(edited.mapsUrl, null);
+    const mapped = await updateOwnedBusiness(item.id, { ...input, mapsUrl: map });
+    assert.equal(mapped.lat, 13.02);
+    assert.equal(mapped.lng, 80.17);
+    assert.equal(mapped.contactPhone, null);
+    assert.match((await updateOwnedBusiness(item.id, input)).error, /구글 맵/);
+    const complete = await updateOwnedBusiness(item.id, { ...input, mapsUrl: map, contactEmail: "office@example.com" });
+    assert.equal(complete.hideContactEmail, true);
+    assert.equal(complete.contactEmail, "office@example.com");
+    assert.match((await updateOwnedBusiness(item.id, { ...input, mapsUrl: map })).error, /연락처/);
+    assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: item.id } })).contactEmail, complete.contactEmail);
+  });
+
   await t.test("Admin edits preserve omitted business privacy settings and honor explicit changes", async (t) => {
     const { businessForViewer } = require("@/lib/business-visibility");
     const { GET } = require("@/app/api/businesses/route");

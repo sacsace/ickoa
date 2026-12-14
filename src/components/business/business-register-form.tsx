@@ -6,6 +6,7 @@ import Link from "next/link";
 import { submitBusiness, updateOwnedBusiness } from "@/actions/business";
 import { Button } from "@/components/ui/button";
 import { FieldPrivacyLabel } from "@/components/business/field-privacy-label";
+import { businessRequirements } from "@/lib/business-requirements";
 
 const fieldClass =
   "h-11 w-full border border-border bg-background px-4 text-sm outline-none focus:border-foreground/30";
@@ -48,6 +49,7 @@ export function BusinessRegisterForm({
 }) {
   const router = useRouter();
   const isEdit = !!initial;
+  const required = businessRequirements(initial);
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -102,15 +104,14 @@ export function BusinessRegisterForm({
     }
     startTransition(async () => {
       try {
-        if (isEdit && initial) {
-          await updateOwnedBusiness(initial.id, form);
-        } else {
-          await submitBusiness(form);
-        }
+        const result = initial
+          ? await updateOwnedBusiness(initial.id, form)
+          : await submitBusiness(form);
+        if ("error" in result) return setError(result.error);
         router.push("/business");
         router.refresh();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "저장에 실패했습니다.");
+      } catch {
+        setError("저장하지 못했습니다. 입력 내용을 복사한 후 새로고침해서 다시 시도해 주세요.");
       }
     });
   }
@@ -150,14 +151,6 @@ export function BusinessRegisterForm({
         * 필수 · 항목 옆 <span className="font-medium text-foreground">비공개</span> 체크 시
         해당 정보는 디렉토리·상세에 표시되지 않습니다.
       </p>
-      {error ? (
-        <p className="text-sm text-red-600">
-          {error}{" "}
-          <Link href="/business" className="underline hover:text-foreground">
-            목록 보기
-          </Link>
-        </p>
-      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
@@ -317,7 +310,8 @@ export function BusinessRegisterForm({
             onHideChange={(hideContactEmail) => setForm({ ...form, hideContactEmail })}
           />
           <input
-            type="email"
+            type={initial && initial.contactEmail === form.contactEmail ? "text" : "email"}
+            inputMode="email"
             value={form.contactEmail}
             onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
             className={fieldClass}
@@ -326,7 +320,9 @@ export function BusinessRegisterForm({
           />
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">연락처와 이메일 중 하나 이상 필수입니다.</p>
+      <p className="text-xs text-muted-foreground">
+        {required.contact ? "전화번호와 이메일 중 하나 이상 입력해 주세요." : "기존 연락처가 없어 비워 두어도 됩니다."}
+      </p>
 
       <div>
         <FieldPrivacyLabel
@@ -364,7 +360,7 @@ export function BusinessRegisterForm({
       <div>
         <FieldPrivacyLabel
           label="구글 맵 링크"
-          required
+          required={required.map}
           hide={form.hideMapsUrl}
           onHideChange={(hideMapsUrl) => setForm({ ...form, hideMapsUrl })}
         />
@@ -373,15 +369,16 @@ export function BusinessRegisterForm({
           onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })}
           className={fieldClass}
           placeholder="https://maps.google.com/..."
-          required
+          required={required.map}
           autoComplete="off"
           suppressHydrationWarning
         />
         <p className="mt-1 text-xs text-muted-foreground">
-          Google Maps에서 위치를 공유한 링크를 붙여 넣어 주세요.
+          Google Maps에서 위치를 공유한 링크를 붙여 넣어 주세요. {!required.map && "기존 링크가 없어 비워 두어도 됩니다."}
         </p>
       </div>
 
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2 pt-1">
         <Button type="submit" disabled={isPending || !agreed}>
           {isPending ? "저장 중..." : isEdit ? "수정 저장" : "기업 등록"}

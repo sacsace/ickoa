@@ -82,11 +82,8 @@ function BusinessDetailDialog({
       if (e.key === "Escape") onClose();
     }
     document.addEventListener("keydown", onKeyDown);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prev;
     };
   }, [open, onClose]);
 
@@ -128,7 +125,7 @@ function BusinessDetailDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto overscroll-contain p-4"
       role="presentation"
       onClick={onClose}
     >
@@ -137,7 +134,7 @@ function BusinessDetailDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="business-detail-title"
-        className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto border border-border bg-background p-7 shadow-lg md:p-8"
+        className="relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain border border-border bg-background p-7 shadow-lg md:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -255,10 +252,12 @@ function BusinessDetailDialog({
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
           {isOwner ? (
             <>
-              <Link href={`/business/${business.id}/edit`}>
-                <Button type="button" size="sm" variant="outline">
-                  수정
-                </Button>
+              <Link
+                href={`/business/${business.id}/edit`}
+                onNavigate={onClose}
+                className="inline-flex h-8 items-center rounded-[3px] border border-border bg-white px-3 text-xs font-semibold hover:bg-muted"
+              >
+                수정
               </Link>
               <Button
                 type="button"

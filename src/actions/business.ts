@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { getSiteUser } from "@/lib/session-kind";
 import { canManageSiteResource } from "@/lib/site-permissions";
+import { businessRequirements } from "@/lib/business-requirements";
+import type { Business } from "@prisma/client";
 
 function normalizeWebsite(value?: string) {
   const trimmed = value?.trim();
@@ -47,11 +49,12 @@ type BusinessPayload = {
   hideMapsUrl?: boolean;
 };
 
-async function prepareOwnedBusinessData(data: BusinessPayload) {
+async function prepareOwnedBusinessData(data: BusinessPayload, existing?: Business) {
+  const required = businessRequirements(existing);
   const name = data.name.trim();
   const category = data.category.trim();
   if (category && !(await prisma.businessCategory.findUnique({ where: { name: category }, select: { id: true } }))) {
-    throw new Error("등록된 업종을 선택해 주세요.");
+    return "등록된 업종을 선택해 주세요.";
   }
   const address = data.address.trim();
   const mapsUrl = normalizeMapsUrl(data.mapsUrl);
@@ -59,14 +62,18 @@ async function prepareOwnedBusinessData(data: BusinessPayload) {
   const contactPhone = data.contactPhone?.trim() || null;
   const contactEmail = data.contactEmail?.trim() || null;
 
-  if (!name || !category || !address || !mapsUrl) {
-    throw new Error("한글 법인명, 업태, 주소, 구글맵 링크는 필수입니다.");
+  if (!name || !category || !address) {
+    return "한글 법인명, 업태, 주소는 필수입니다.";
   }
-  if (!contactPhone && !contactEmail) {
-    throw new Error("실무자 연락처 또는 이메일을 입력해 주세요.");
+  if (required.map && !mapsUrl) return "구글 맵 링크를 입력해 주세요.";
+  if (required.contact && !contactPhone && !contactEmail) {
+    return "실무자 연락처 또는 이메일을 입력해 주세요.";
   }
 
-  const coords = await resolveMapsUrlCoords(mapsUrl);
+  const coords = existing && mapsUrl === existing.mapsUrl
+    ? existing
+    : await resolveMapsUrlCoords(mapsUrl);
+  const keepDescription = data.description === undefined && existing?.description !== existing?.products;
 
   return {
     name,
@@ -87,15 +94,15 @@ async function prepareOwnedBusinessData(data: BusinessPayload) {
     mapsUrl,
     lat: coords?.lat ?? null,
     lng: coords?.lng ?? null,
-    description: data.description?.trim() || data.products?.trim() || null,
-    hideParentCompany: !!data.hideParentCompany,
-    hideCeo: !!data.hideCeo,
-    hideContactPerson: !!data.hideContactPerson,
-    hideContactPhone: !!data.hideContactPhone,
-    hideContactEmail: !!data.hideContactEmail,
-    hideWebsite: !!data.hideWebsite,
-    hideAddress: !!data.hideAddress,
-    hideMapsUrl: !!data.hideMapsUrl,
+    description: keepDescription ? existing?.description : data.description?.trim() || data.products?.trim() || null,
+    hideParentCompany: data.hideParentCompany,
+    hideCeo: data.hideCeo,
+    hideContactPerson: data.hideContactPerson,
+    hideContactPhone: data.hideContactPhone,
+    hideContactEmail: data.hideContactEmail,
+    hideWebsite: data.hideWebsite,
+    hideAddress: data.hideAddress,
+    hideMapsUrl: data.hideMapsUrl,
   };
 }
 
@@ -120,15 +127,14 @@ export async function submitBusiness(data: BusinessPayload) {
   }
 
   const prepared = await prepareOwnedBusinessData(data);
+  if (typeof prepared === "string") return { error: prepared };
 
   const existing = await prisma.business.findFirst({
     where: { name: { equals: prepared.name, mode: "insensitive" } },
     select: { id: true, name: true },
   });
   if (existing) {
-    throw new Error(
-      `이미 등록된 기업입니다: 「${existing.name}」. 디렉토리에서 검색해 주세요.`,
-    );
+    return { error: `「${existing.name}」은 이미 등록된 기업입니다. 디렉토리에서 검색해 주세요.` };
   }
 
   const business = await prisma.business.create({
@@ -146,8 +152,9 @@ export async function submitBusiness(data: BusinessPayload) {
 }
 
 export async function updateOwnedBusiness(id: string, data: BusinessPayload) {
-  await requireBusinessOwner(id);
-  const prepared = await prepareOwnedBusinessData(data);
+  const { business: current } = await requireBusinessOwner(id);
+  const prepared = await prepareOwnedBusinessData(data, current);
+  if (typeof prepared === "string") return { error: prepared };
 
   const conflict = await prisma.business.findFirst({
     where: {
@@ -157,7 +164,7 @@ export async function updateOwnedBusiness(id: string, data: BusinessPayload) {
     select: { id: true, name: true },
   });
   if (conflict) {
-    throw new Error(`이미 등록된 기업명입니다: 「${conflict.name}」`);
+    return { error: `「${conflict.name}」은 이미 등록된 기업명입니다.` };
   }
 
   const business = await prisma.business.update({
