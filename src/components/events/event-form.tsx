@@ -6,14 +6,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ContentEditor } from "@/components/community/content-editor";
 import { createSiteEvent, updateSiteEvent } from "@/actions/events";
+import { eventDateInput } from "@/lib/event-time";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
-
-function toDatetimeLocalValue(value: Date | string) {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 type EventFormInitial = {
   id: string;
@@ -41,7 +35,7 @@ export function EventForm({
     description: initial?.description ?? "",
     location: initial?.location ?? "",
     mapsUrl: initial?.mapsUrl ?? "",
-    date: initial ? toDatetimeLocalValue(initial.date) : "",
+    date: initial ? eventDateInput(initial.date) : "",
     maxAttendees: initial?.maxAttendees ?? 50,
     image: initial?.image ?? "",
   });
@@ -137,7 +131,7 @@ export function EventForm({
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">일시</label>
+            <label className="mb-1 block text-xs text-muted-foreground">일시 (인도 시간)</label>
             <input
               type="datetime-local"
               value={form.date}

@@ -113,11 +113,13 @@ export function AdminGalleryDetail({
     <>
       <AdminPageHeader title={album.title} subtitle={sitePath} />
       <AdminBackLink href="/admin/gallery" />
-      <div className="mb-4">
-        <Link href={sitePath} target="_blank" className="text-sm text-brand hover:underline">
-          사이트에서 보기
-        </Link>
-      </div>
+      {album.published && (
+        <div className="mb-4">
+          <Link href={sitePath} target="_blank" className="text-sm text-brand hover:underline">
+            사이트에서 보기
+          </Link>
+        </div>
+      )}
       <div className="mb-6 flex flex-wrap gap-2">
         <Button
           size="sm"

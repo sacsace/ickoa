@@ -63,6 +63,11 @@ function mapAlbum(album: {
   };
 }
 
+// Use bundled samples only on an empty database, never when albums are hidden.
+async function isGalleryEmpty() {
+  return !(await prisma.galleryAlbum.findFirst({ select: { id: true } }));
+}
+
 export async function getGalleryAlbums(): Promise<GalleryAlbum[]> {
   try {
     const albums = await prisma.galleryAlbum.findMany({
@@ -70,10 +75,10 @@ export async function getGalleryAlbums(): Promise<GalleryAlbum[]> {
       include: { photos: true },
       orderBy: { order: "asc" },
     });
-    if (albums.length === 0) return staticAlbums;
+    if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums;
     return albums.map(mapAlbum);
   } catch {
-    return staticAlbums;
+    return [];
   }
 }
 
@@ -91,10 +96,10 @@ export async function getGalleryAlbumPreviews(limit = 5): Promise<GalleryAlbum[]
         },
       },
     });
-    if (albums.length === 0) return staticAlbums.slice(0, limit);
+    if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums.slice(0, limit);
     return albums.map(mapAlbum);
   } catch {
-    return staticAlbums.slice(0, limit);
+    return [];
   }
 }
 
@@ -107,6 +112,7 @@ export async function getGalleryAlbumBySlug(slug: string): Promise<GalleryAlbum 
   try {
     const album = await prisma.galleryAlbum.findFirst({
       where: {
+        published: true,
         OR: [
           ...variants.map((s) => ({ slug: s })),
           ...variants.map((s) => ({ id: s })),
@@ -115,10 +121,11 @@ export async function getGalleryAlbumBySlug(slug: string): Promise<GalleryAlbum 
       include: { photos: true },
     });
     if (album) return mapAlbum(album);
+    const sample = staticAlbums.find((a) => variants.includes(a.id));
+    return sample && await isGalleryEmpty() ? sample : null;
   } catch {
-    /* fallback */
+    return null;
   }
-  return staticAlbums.find((a) => a.id === slug || a.id === decoded) ?? null;
 }
 
 export async function getAllGalleryAlbumsAdmin() {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
@@ -14,8 +15,16 @@ export const metadata = createMetadata({
   path: "/magazine",
 });
 
-export default async function MagazinePage() {
+export default async function MagazinePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const { view } = await searchParams;
   const issues = await getPublishedMagazineIssues();
+  if (issues[0] && (view === "latest" || view === "read")) {
+    redirect(`/magazine/${issues[0].id}${view === "read" ? "/read" : ""}`);
+  }
 
   return (
     <>

@@ -6,6 +6,7 @@ import { getEvents } from "@/lib/data";
 import { EventRegisterButton } from "@/components/events/event-register-button";
 import { createMetadata } from "@/lib/seo";
 import { isEventEnded } from "@/lib/event-status";
+import { EVENT_TIME_ZONE } from "@/lib/event-time";
 import { eventCoverImage } from "@/lib/sanitize-html";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ export default async function EventsPage() {
                       {event.location}
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {event.date.toLocaleDateString("ko-KR")} ·{" "}
+                      {event.date.toLocaleDateString("ko-KR", { timeZone: EVENT_TIME_ZONE })} ·{" "}
                       {event._count.registrations}/{event.maxAttendees}명
                       {endedEvent ? " · 종료" : ""}
                     </p>

@@ -9,8 +9,9 @@ export function formatKoDate(date: Date | string) {
   }).format(new Date(date));
 }
 
-export function formatKoDateTime(date: Date | string) {
+export function formatKoDateTime(date: Date | string, timeZone?: string) {
   return new Intl.DateTimeFormat("ko-KR", {
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

@@ -16,6 +16,7 @@ import {
 } from "@/components/admin/admin-list-controls";
 import { Button } from "@/components/ui/button";
 import { deleteEvent } from "@/actions/admin";
+import { EVENT_TIME_ZONE } from "@/lib/event-time";
 
 type EventItem = {
   id: string;
@@ -62,7 +63,7 @@ export function AdminEventsList({ events }: { events: EventItem[] }) {
             <tr className="border-b border-border bg-muted/50">
               <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">번호</th>
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-center font-medium text-muted-foreground">일시</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-center font-medium text-muted-foreground">일시 (인도 시간)</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-center font-medium text-muted-foreground">장소</th>
               <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">신청</th>
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
@@ -85,7 +86,7 @@ export function AdminEventsList({ events }: { events: EventItem[] }) {
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-center text-muted-foreground">
-                  {formatKoDateTime(item.date).replace(/\s+/g, " ")}
+                  {formatKoDateTime(item.date, EVENT_TIME_ZONE).replace(/\s+/g, " ")}
                 </td>
                 <td
                   className="max-w-[200px] truncate whitespace-nowrap px-3 py-3 text-center text-muted-foreground"

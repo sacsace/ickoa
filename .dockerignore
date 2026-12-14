@@ -9,7 +9,12 @@ npm-debug.log*
 !.env.example
 public/gallery
 public/uploads
-public/magazine
+# Ship bundled assets for initial volume setup, excluding local uploads.
+public/magazine/*
+!public/magazine/dynamic-korean-cover-vol17.png
+!public/magazine/dynamic-korean-vol16.pdf
+!public/magazine/golf-tournament-2022.jpg
+!public/magazine/hero-community.jpg
 **/*.md
 agent-transcripts
 coverage

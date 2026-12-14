@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
+import { parseEventDate } from "@/lib/event-time";
+import { revalidateHome } from "@/lib/home-cache";
 import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
@@ -108,7 +110,7 @@ function normalizeEventMapsUrl(value?: string) {
 export async function createEvent(data: {
   title: string;
   description: string;
-  date: Date;
+  date: string;
   location: string;
   mapsUrl?: string;
   image?: string;
@@ -122,9 +124,7 @@ export async function createEvent(data: {
   if (!title || !description || !location) {
     throw new Error("제목, 설명, 장소를 입력해 주세요.");
   }
-  if (!(data.date instanceof Date) || Number.isNaN(data.date.getTime())) {
-    throw new Error("올바른 일시를 입력해 주세요.");
-  }
+  const date = parseEventDate(data.date);
 
   const coords = mapsUrl ? await resolveMapsUrlCoords(mapsUrl) : null;
   const image =
@@ -138,13 +138,13 @@ export async function createEvent(data: {
       mapsUrl,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
-      date: data.date,
+      date,
       image,
       maxAttendees: Math.max(1, Number(data.maxAttendees) || 50),
     },
   });
   revalidatePath("/events");
-  revalidatePath("/");
+  revalidateHome();
   revalidatePath("/admin/events");
   return event;
 }
@@ -154,7 +154,7 @@ export async function updateEvent(
   data: {
     title: string;
     description: string;
-    date: Date;
+    date: string;
     location: string;
     mapsUrl?: string;
     image?: string;
@@ -172,13 +172,10 @@ export async function updateEvent(
   if (!title || !description || !location) {
     throw new Error("제목, 설명, 장소를 입력해 주세요.");
   }
-  if (!(data.date instanceof Date) || Number.isNaN(data.date.getTime())) {
-    throw new Error("올바른 일시를 입력해 주세요.");
-  }
+  const date = parseEventDate(data.date);
 
   const coords = mapsUrl ? await resolveMapsUrlCoords(mapsUrl) : null;
-  const image =
-    data.image?.trim() || firstImageSrcFromHtml(description) || null;
+  const image = data.image === undefined ? existing.image : data.image.trim();
 
   const event = await prisma.event.update({
     where: { id },
@@ -189,13 +186,13 @@ export async function updateEvent(
       mapsUrl,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
-      date: data.date,
-      image,
+      date,
+      image: image || firstImageSrcFromHtml(description),
       maxAttendees: Math.max(1, Number(data.maxAttendees) || 50),
     },
   });
   revalidatePath("/events");
-  revalidatePath("/");
+  revalidateHome();
   revalidatePath("/admin/events");
   revalidatePath(`/admin/events/${id}`);
   revalidatePath(`/events/${id}`);
@@ -1136,13 +1133,16 @@ export async function createMagazineIssue(formData: FormData) {
     },
   });
 
+  revalidateMagazine(slug);
+  return issue;
+}
+
+function revalidateMagazine(slug: string) {
+  revalidateHome();
   revalidatePath("/magazine");
-  revalidatePath("/");
   revalidatePath("/admin/magazine");
   revalidatePath(`/magazine/${slug}`);
   revalidatePath(`/magazine/${slug}/read`);
-
-  return issue;
 }
 
 export async function toggleMagazinePublished(id: string, published: boolean) {
@@ -1151,21 +1151,16 @@ export async function toggleMagazinePublished(id: string, published: boolean) {
     where: { id },
     data: { published },
   });
-  revalidatePath("/magazine");
-  revalidatePath("/");
-  revalidatePath("/admin/magazine");
-  revalidatePath(`/magazine/${issue.slug}`);
+  revalidateMagazine(issue.slug);
+  revalidatePath(`/admin/magazine/${id}`);
   return issue;
 }
 
 export async function deleteMagazineIssue(id: string) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
   const issue = await prisma.magazineIssue.delete({ where: { id } });
-  revalidatePath("/magazine");
-  revalidatePath("/");
-  revalidatePath("/admin/magazine");
+  revalidateMagazine(issue.slug);
   revalidatePath(`/admin/magazine/${id}`);
-  revalidatePath(`/magazine/${issue.slug}`);
 }
 
 const IMAGE_TYPES = new Set([
@@ -1308,7 +1303,7 @@ export async function deleteEvent(id: string) {
   await requireAdmin(["SUPER_ADMIN", "EVENT_ADMIN"]);
   await prisma.event.delete({ where: { id } });
   revalidatePath("/events");
-  revalidatePath("/");
+  revalidateHome();
   revalidatePath("/admin/events");
   revalidatePath(`/admin/events/${id}`);
   revalidatePath(`/events/${id}`);
@@ -1467,9 +1462,7 @@ export async function addGalleryPhoto(formData: FormData) {
     where: { albumId },
     _max: { order: true },
   });
-  const beforeCount = await prisma.galleryPhoto.count({ where: { albumId } });
   let nextOrder = (maxOrder._max.order ?? -1) + 1;
-  const createdSrcs: string[] = [];
 
   for (const file of files) {
     const src = await uploadGalleryFile(
@@ -1485,7 +1478,6 @@ export async function addGalleryPhoto(formData: FormData) {
         order: nextOrder++,
       },
     });
-    createdSrcs.push(src);
   }
 
   if (files.length === 0 && photoUrl) {
@@ -1497,22 +1489,13 @@ export async function addGalleryPhoto(formData: FormData) {
         order: nextOrder++,
       },
     });
-    createdSrcs.push(photoUrl);
-  }
-
-  // First photos / missing cover → use first uploaded image as cover.
-  if (createdSrcs[0] && (beforeCount === 0 || !album.cover?.trim())) {
-    await prisma.galleryAlbum.update({
-      where: { id: albumId },
-      data: { cover: createdSrcs[0] },
-    });
   }
 
   const { ensureSafeGallerySlug } = await import("@/lib/gallery-data");
   const repaired = await ensureSafeGallerySlug(albumId);
 
   revalidateGallery(albumId, repaired?.slug ?? album.slug);
-  return { count: createdSrcs.length };
+  return { count: files.length || 1 };
 }
 
 export async function deleteGalleryAlbum(id: string) {
@@ -1524,12 +1507,19 @@ export async function deleteGalleryAlbum(id: string) {
 
 export async function deleteGalleryPhoto(id: string) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const photo = await prisma.galleryPhoto.delete({ where: { id } });
-  const album = await prisma.galleryAlbum.findUnique({
-    where: { id: photo.albumId },
-    select: { slug: true },
+  const photo = await prisma.$transaction(async (tx) => {
+    const deleted = await tx.galleryPhoto.delete({
+      where: { id },
+      select: { albumId: true, src: true, album: { select: { slug: true } } },
+    });
+    // An empty cover lets mapAlbum use the first remaining photo or the default image.
+    await tx.galleryAlbum.updateMany({
+      where: { id: deleted.albumId, cover: deleted.src },
+      data: { cover: "" },
+    });
+    return deleted;
   });
-  revalidateGallery(photo.albumId, album?.slug);
+  revalidateGallery(photo.albumId, photo.album.slug);
 }
 
 export async function toggleGalleryAlbumPublished(id: string, published: boolean) {
@@ -1542,7 +1532,7 @@ export async function toggleGalleryAlbumPublished(id: string, published: boolean
 
 function revalidateGallery(albumId?: string, slug?: string) {
   revalidatePath("/gallery");
-  revalidatePath("/");
+  revalidateHome();
   revalidatePath("/admin/gallery");
   if (albumId) {
     revalidatePath(`/admin/gallery/${albumId}`);

@@ -13,6 +13,12 @@ npm run dev
 - 사이트: http://localhost:3700
 - Health Check: http://localhost:3700/api/health
 
+### 회귀 테스트
+
+Node.js 22에서 `npm test`를 실행하면 행사 시간 변환과 DB 점검 스크립트를 검사합니다.
+
+PostgreSQL 통합 테스트에는 `127.0.0.1`의 별도 `ickoa_test` 데이터베이스를 사용합니다. 빈 테스트 DB에만 마이그레이션을 적용하고 시드 데이터는 넣지 않습니다. 해당 DB의 접속 주소를 `TEST_DATABASE_URL` 환경 변수로 지정한 뒤 `npm test`를 실행하면 행사 등록, QR 동시 체크인, 갤러리 표지, 앨범 및 회보 공개 설정도 검사합니다. 이 변수를 생략하면 통합 테스트를 건너뜁니다.
+
 ### 테스트 계정
 
 | 역할 | 로그인 | Password |

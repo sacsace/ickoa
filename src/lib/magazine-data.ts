@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import {
-  dynamicKoreanVol16,
   magazineIssues as staticIssues,
   type MagazineIssue,
 } from "@/data/dynamic-korean";
@@ -23,6 +22,11 @@ function mergeWithStaticContent(db: DbIssue): MagazineIssue {
   };
 }
 
+async function initialIssues() {
+  const existing = await prisma.magazineIssue.findFirst({ select: { id: true } });
+  return existing ? [] : staticIssues;
+}
+
 export async function getPublishedMagazineIssues(): Promise<MagazineIssue[]> {
   const dbIssues = await prisma.magazineIssue.findMany({
     where: { published: true },
@@ -33,7 +37,7 @@ export async function getPublishedMagazineIssues(): Promise<MagazineIssue[]> {
     return dbIssues.map(mergeWithStaticContent);
   }
 
-  return staticIssues;
+  return initialIssues();
 }
 
 export async function getMagazineIssue(slug: string): Promise<MagazineIssue | null> {
@@ -46,8 +50,7 @@ export async function getMagazineIssue(slug: string): Promise<MagazineIssue | nu
     return mergeWithStaticContent(db);
   }
 
-  const staticIssue = staticIssues.find((i) => i.id === slug);
-  return staticIssue ?? null;
+  return (await initialIssues()).find((i) => i.id === slug) ?? null;
 }
 
 export async function getLatestMagazineIssue(): Promise<MagazineIssue | null> {
@@ -55,16 +58,11 @@ export async function getLatestMagazineIssue(): Promise<MagazineIssue | null> {
     where: { published: true },
     orderBy: { volume: "desc" },
   });
-  return issue ? mergeWithStaticContent(issue) : staticIssues[0] ?? null;
+  return issue ? mergeWithStaticContent(issue) : (await initialIssues())[0] ?? null;
 }
 
 export async function getAllMagazineIssuesAdmin() {
   return prisma.magazineIssue.findMany({
     orderBy: { volume: "desc" },
   });
-}
-
-export async function getFeaturedMagazineIssue(): Promise<MagazineIssue> {
-  const latest = await getLatestMagazineIssue();
-  return latest ?? dynamicKoreanVol16;
 }

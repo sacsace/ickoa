@@ -8,14 +8,8 @@ import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { Button } from "@/components/ui/button";
 import { ContentEditor } from "@/components/community/content-editor";
 import { createEvent, updateEvent } from "@/actions/admin";
+import { eventDateInput } from "@/lib/event-time";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
-
-function toLocalInputValue(date: Date | string) {
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 type EventsFormProps = {
   initial?: {
@@ -39,7 +33,7 @@ export function AdminEventsForm({ initial }: EventsFormProps) {
     location: initial?.location ?? "",
     mapsUrl: initial?.mapsUrl ?? "",
     maxAttendees: initial?.maxAttendees ?? 50,
-    date: initial ? toLocalInputValue(initial.date) : "",
+    date: initial ? eventDateInput(initial.date) : "",
   });
 
   function handleSubmit(e: React.FormEvent) {
@@ -54,7 +48,7 @@ export function AdminEventsForm({ initial }: EventsFormProps) {
       description: form.description,
       location: form.location,
       mapsUrl: form.mapsUrl || undefined,
-      date: new Date(form.date),
+      date: form.date,
       maxAttendees: Number(form.maxAttendees),
     };
     startTransition(async () => {
@@ -122,7 +116,7 @@ export function AdminEventsForm({ initial }: EventsFormProps) {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">일시 *</label>
+            <label className="mb-1 block text-xs text-muted-foreground">일시 (인도 시간) *</label>
             <input
               type="datetime-local"
               value={form.date}

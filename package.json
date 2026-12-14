@@ -8,6 +8,7 @@
     "start": "sh ./scripts/railway-start.sh",
     "start:local": "next start -p 3700",
     "lint": "eslint",
+    "test": "node --import tsx --test tests/regressions.test.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",

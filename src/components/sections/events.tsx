@@ -7,6 +7,7 @@ import { EventCoverImage } from "@/components/events/event-cover-image";
 import { FadeIn, SectionHeader, SectionShell } from "@/components/ui/motion";
 import { Button } from "@/components/ui/button";
 import { isEventEnded } from "@/lib/event-status";
+import { EVENT_TIME_ZONE } from "@/lib/event-time";
 import { eventCoverImage } from "@/lib/sanitize-html";
 
 type EventItem = {
@@ -60,7 +61,7 @@ export function EventsSection({ events }: { events: EventItem[] }) {
             <div className="flex flex-col justify-center p-6 md:p-10">
               <p className="text-xs font-medium tracking-[0.12em] text-brand uppercase">
                 {featuredEnded ? "종료 · " : ""}
-                {featured.date.toLocaleDateString("ko-KR")}
+                {featured.date.toLocaleDateString("ko-KR", { timeZone: EVENT_TIME_ZONE })}
               </p>
               <Link
                 href={`/events/${featured.id}`}
@@ -102,10 +103,10 @@ export function EventsSection({ events }: { events: EventItem[] }) {
             >
               <div className="pt-0.5">
                 <p className="font-display text-2xl font-semibold leading-none text-brand">
-                  {event.date.getDate()}
+                  {event.date.toLocaleDateString("en-IN", { day: "numeric", timeZone: EVENT_TIME_ZONE })}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {event.date.toLocaleDateString("ko-KR", { month: "short" })}
+                  {event.date.toLocaleDateString("ko-KR", { month: "short", timeZone: EVENT_TIME_ZONE })}
                 </p>
               </div>
               <div className="min-w-0">

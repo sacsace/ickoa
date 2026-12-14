@@ -33,8 +33,12 @@ export function AdminMagazineDetail({ issue }: { issue: MagazineDetail }) {
       <AdminPageHeader title={`Vol.${issue.volume} 상세`} />
       <AdminBackLink href="/admin/magazine" />
       <div className="mb-4 flex flex-wrap gap-3 text-sm">
-        <Link href={`/magazine/${issue.slug}`} target="_blank" className="text-brand hover:underline">사이트에서 보기</Link>
-        <Link href={`/magazine/${issue.slug}/read`} target="_blank" className="text-brand hover:underline">PDF 뷰어</Link>
+        {issue.published && (
+          <>
+            <Link href={`/magazine/${issue.slug}`} target="_blank" className="text-brand hover:underline">사이트에서 보기</Link>
+            <Link href={`/magazine/${issue.slug}/read`} target="_blank" className="text-brand hover:underline">PDF 뷰어</Link>
+          </>
+        )}
         <a href={issue.pdfUrl} download className="text-muted-foreground hover:text-foreground">PDF 다운로드</a>
       </div>
       <article className="border border-border">

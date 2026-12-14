@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
+import { parseEventDate } from "@/lib/event-time";
+import { revalidateHome } from "@/lib/home-cache";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { getSiteUser } from "@/lib/session-kind";
@@ -20,7 +22,7 @@ function normalizeMapsUrl(value?: string) {
 
 function revalidateEvents(eventId?: string) {
   revalidatePath("/events");
-  revalidatePath("/");
+  revalidateHome();
   revalidatePath("/admin/events");
   if (eventId) {
     revalidatePath(`/events/${eventId}`);
@@ -42,15 +44,12 @@ async function prepareEventData(data: EventPayload) {
   const title = data.title.trim();
   const description = sanitizePostHtml(data.description.trim());
   const location = data.location.trim();
-  const date = new Date(data.date);
+  const date = parseEventDate(data.date);
   const maxAttendees = Number(data.maxAttendees);
   const mapsUrl = normalizeMapsUrl(data.mapsUrl);
 
   if (!title || !plainTextFromHtml(description) || !location) {
     throw new Error("제목, 내용, 장소를 입력해 주세요.");
-  }
-  if (Number.isNaN(date.getTime())) {
-    throw new Error("일시를 확인해 주세요.");
   }
   if (!Number.isFinite(maxAttendees) || maxAttendees < 1) {
     throw new Error("정원은 1명 이상이어야 합니다.");

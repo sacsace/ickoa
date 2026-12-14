@@ -12,6 +12,7 @@ import { getSiteUser } from "@/lib/session-kind";
 import { canManageSiteResource } from "@/lib/site-permissions";
 import { createMetadata, truncateDescription } from "@/lib/seo";
 import { isEventEnded } from "@/lib/event-status";
+import { EVENT_TIME_ZONE } from "@/lib/event-time";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { EventCoverImage } from "@/components/events/event-cover-image";
 import { RichHtmlBody } from "@/components/ui/rich-html-body";
@@ -108,7 +109,7 @@ export default async function EventDetailPage({
                 </span>
               </>
             ) : null}
-            <span>{event.date.toLocaleString("ko-KR")}</span>
+            <span>{event.date.toLocaleString("ko-KR", { timeZone: EVENT_TIME_ZONE })} (인도 시간)</span>
             <span className="mx-2">·</span>
             <span>{event.location}</span>
             <span className="mx-2">·</span>

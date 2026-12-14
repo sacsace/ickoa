@@ -23,8 +23,8 @@ export const mainNavigation: NavItem[] = [
     labelEn: "Dynamic Korean",
     children: [
       { id: "m-all", href: "/magazine", labelKo: "전체 호 보기", labelEn: "All Issues" },
-      { id: "m-latest", href: "/magazine/vol-16", labelKo: "제16호", labelEn: "Issue 16" },
-      { id: "m-read", href: "/magazine/vol-16/read", labelKo: "웹 PDF 뷰어", labelEn: "PDF Reader" },
+      { id: "m-latest", href: "/magazine?view=latest", labelKo: "최신호", labelEn: "Latest Issue" },
+      { id: "m-read", href: "/magazine?view=read", labelKo: "웹 PDF 뷰어", labelEn: "PDF Reader" },
     ],
   },
   {

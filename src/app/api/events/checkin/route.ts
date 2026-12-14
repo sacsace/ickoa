@@ -9,31 +9,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { qrCode } = await request.json();
-  const registration = await prisma.eventRegistration.findUnique({
-    where: { qrCode },
-    include: {
-      event: true,
-      user: { select: { id: true, name: true, email: true } },
-    },
-  });
+  const payload = await request.json().catch(() => null);
+  const qrCode = typeof payload?.qrCode === "string" ? payload.qrCode.trim() : "";
+  if (!qrCode) return NextResponse.json({ error: "Invalid QR code" }, { status: 400 });
+
+  // qrCode is unique. Only one concurrent scan can change checkedIn from false to true.
+  const [result, registration] = await prisma.$transaction([
+    prisma.eventRegistration.updateMany({
+      where: { qrCode, checkedIn: false },
+      data: { checkedIn: true },
+    }),
+    prisma.eventRegistration.findUnique({
+      where: { qrCode },
+      include: {
+        event: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    }),
+  ]);
 
   if (!registration) {
     return NextResponse.json({ error: "Invalid QR code" }, { status: 404 });
   }
 
-  if (registration.checkedIn) {
+  if (result.count === 0) {
     return NextResponse.json({ error: "Already checked in", registration }, { status: 400 });
   }
 
-  const updated = await prisma.eventRegistration.update({
-    where: { id: registration.id },
-    data: { checkedIn: true },
-    include: {
-      event: true,
-      user: { select: { id: true, name: true, email: true } },
-    },
-  });
-
-  return NextResponse.json(updated);
+  return NextResponse.json(registration);
 }
