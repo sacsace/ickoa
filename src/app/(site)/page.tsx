@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { unstable_cache } from "next/cache";
 import { createMetadata, DEFAULT_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_TAGLINE_EN } from "@/lib/seo";
 import { PortalHome } from "@/components/sections/portal-home";
-import { getLatestMagazineIssue } from "@/lib/magazine-data";
+import { getHomeMagazineIssues } from "@/lib/magazine-data";
 import { HOME_CACHE_TAG } from "@/lib/home-cache";
 import { HOME_NOTICE_LIMIT } from "@/lib/news-type";
 import { getActiveHeroSlides } from "@/lib/hero-data";
@@ -22,10 +22,10 @@ const getHomeData = unstable_cache(async () => Promise.all([
   getBoards(8),
   getClubs(8),
   getGuideCategories(),
-  getLatestMagazineIssue(),
+  getHomeMagazineIssues(),
   getActiveHeroSlides(),
   getGalleryAlbumPreviews(5),
-]), ["public-home-v5"], { revalidate: 60, tags: [HOME_CACHE_TAG] });
+]), ["public-home-v6"], { revalidate: 60, tags: [HOME_CACHE_TAG] });
 
 export const metadata = {
   ...createMetadata({
@@ -46,7 +46,7 @@ export default async function Home() {
     boards,
     clubs,
     guideCategories,
-    featuredMagazine,
+    magazines,
     heroSlides,
     galleryAlbums,
   ] = await getHomeData();
@@ -58,7 +58,7 @@ export default async function Home() {
       boards={boards}
       clubs={clubs}
       guideCategories={guideCategories}
-      magazine={featuredMagazine}
+      magazines={magazines}
       heroSlides={heroSlides}
       galleryAlbums={galleryAlbums}
     />

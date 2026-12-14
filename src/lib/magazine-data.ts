@@ -30,17 +30,26 @@ async function initialIssues() {
   return existing ? [] : staticIssues;
 }
 
-export async function getPublishedMagazineIssues(): Promise<MagazineIssue[]> {
+export async function getPublishedMagazineIssues(limit?: number): Promise<MagazineIssue[]> {
   const dbIssues = await prisma.magazineIssue.findMany({
     where: { published: true },
     orderBy: { volume: "desc" },
+    take: limit,
   });
 
   if (dbIssues.length > 0) {
     return dbIssues.map(mergeWithStaticContent);
   }
 
-  return initialIssues();
+  return (await initialIssues()).slice(0, limit);
+}
+
+export async function getHomeMagazineIssues() {
+  const issues = await getPublishedMagazineIssues(4);
+  // Keep the full table of contents and editorial notes off the homepage.
+  return issues.map(({ id, volume, title, subtitle, publishedAt, coverImage, pdfUrl }) => ({
+    id, volume, title, subtitle, publishedAt, coverImage, pdfUrl,
+  }));
 }
 
 export async function getMagazineIssue(slug: string): Promise<MagazineIssue | null> {
@@ -57,11 +66,7 @@ export async function getMagazineIssue(slug: string): Promise<MagazineIssue | nu
 }
 
 export async function getLatestMagazineIssue(): Promise<MagazineIssue | null> {
-  const issue = await prisma.magazineIssue.findFirst({
-    where: { published: true },
-    orderBy: { volume: "desc" },
-  });
-  return issue ? mergeWithStaticContent(issue) : (await initialIssues())[0] ?? null;
+  return (await getPublishedMagazineIssues(1))[0] ?? null;
 }
 
 export async function getAllMagazineIssuesAdmin() {

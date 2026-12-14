@@ -560,6 +560,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
   await t.test("Bundled magazine exists on a fresh DB, but cannot replace a hidden issue", async (t) => {
     const magazineTitle = "다이나믹 코리안 첸나이 한인회보";
     assert.equal(await prisma.magazineIssue.count(), 0);
+    assert.deepEqual((await magazine.getHomeMagazineIssues()).map((issue) => issue.volume), [16]);
     assert.equal((await magazine.getLatestMagazineIssue()).id, "vol-16");
     assert.equal((await magazine.getLatestMagazineIssue()).title, magazineTitle);
     const issue = await prisma.magazineIssue.create({
@@ -583,10 +584,34 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     await admin.toggleMagazinePublished(issue.id, false);
     assert.equal(invalidate.mock.callCount(), 1);
     assert.deepEqual(await magazine.getPublishedMagazineIssues(), []);
+    assert.deepEqual(await magazine.getHomeMagazineIssues(), []);
     assert.equal(await magazine.getMagazineIssue("vol-16"), null);
     assert.equal(await magazine.getLatestMagazineIssue(), null);
     await admin.toggleMagazinePublished(issue.id, true);
     assert.equal((await magazine.getPublishedMagazineIssues())[0].pdfUrl, "/test.pdf");
+  });
+
+  await t.test("Homepage shows up to four published issues in descending volume order without limiting the archive", async (t) => {
+    const rows = [8, 26, 7, 2, 1, 30].map((volume) => ({
+      slug: "vol-" + volume, volume, title: "특집 " + volume, publishedAt: "2010-03",
+      pdfUrl: "/issue-" + volume + ".pdf", coverImage: volume === 8 ? "/cover.jpg" : "",
+      published: volume !== 30,
+    }));
+    const where = { slug: { in: rows.map((row) => row.slug) } };
+    await prisma.magazineIssue.createMany({ data: rows });
+    t.after(() => prisma.magazineIssue.deleteMany({ where }));
+
+    const home = await magazine.getHomeMagazineIssues();
+    assert.deepEqual(home.map((issue) => issue.volume), [26, 8, 7, 2]);
+    assert.equal(home[0].pdfUrl, "/issue-26.pdf");
+    assert.equal(home[1].id, "vol-8");
+    assert.equal(home[1].coverImage, "/cover.jpg");
+    assert.equal(home[1].title, "특집 8");
+    assert.ok(!("sections" in home[0]));
+    assert.equal((await magazine.getPublishedMagazineIssues()).length, 5);
+
+    await prisma.magazineIssue.updateMany({ where: { ...where, volume: { gt: 7 } }, data: { published: false } });
+    assert.deepEqual((await magazine.getHomeMagazineIssues()).map((issue) => issue.volume), [7, 2, 1]);
   });
 
   await t.test("Admins can save a split PDF with an independent cover and read the full file", async (t) => {

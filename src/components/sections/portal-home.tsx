@@ -77,7 +77,7 @@ export function PortalHome({
   boards,
   clubs,
   guideCategories,
-  magazine,
+  magazines,
   heroSlides,
   galleryAlbums,
 }: {
@@ -86,14 +86,13 @@ export function PortalHome({
   boards: Board[];
   clubs: Club[];
   guideCategories: GuideCategory[];
-  magazine: MagazineIssue | null;
+  magazines: Pick<MagazineIssue, "id" | "volume" | "title" | "subtitle" | "publishedAt" | "coverImage" | "pdfUrl">[];
   heroSlides: HeroSlideData[];
   galleryAlbums: GalleryAlbum[];
 }) {
   const { t, locale } = useLocale();
   const isKo = locale === "ko";
   const magazineTitle = isKo ? magazineMeta.nameKo : magazineMeta.name;
-  const issueTitle = magazine?.title && magazine.title !== magazineMeta.nameKo ? magazine.title : magazineTitle;
   const dateLocale = isKo ? "ko-KR" : "en-IN";
   const timeZone = "Asia/Kolkata";
   const leadNews = news[0];
@@ -267,35 +266,41 @@ export function PortalHome({
 
         {/* Magazine + Gallery */}
         <div className="grid gap-4 md:grid-cols-2">
-          <PortalBox title={magazineTitle} href="/magazine">
-            {magazine ? (
-              <Link
-                href={`/magazine/${magazine.id}`}
-                className="flex gap-4 p-4 hover:bg-muted"
-              >
-                <div className="relative h-[140px] w-[100px] shrink-0 overflow-hidden border border-border bg-muted">
-                  <MagazinePdfCoverLazy
-                    pdfUrl={magazine.pdfUrl}
-                    coverImage={magazine.coverImage}
-                    alt={issueTitle}
-                    sizes="100px"
-                  />
-                </div>
-                <div className="min-w-0 py-1">
-                  <p className="text-[11px] font-semibold text-brand">
-                    VOL.{magazine.volume} · {magazine.publishedAt}
-                  </p>
-                  <h3 className="mt-2 break-keep text-[16px] font-bold leading-snug [overflow-wrap:anywhere]">
-                    {issueTitle}
-                  </h3>
-                  <p className="mt-2 line-clamp-3 text-[13px] text-muted-foreground">
-                    {magazine.subtitle}
-                  </p>
-                  <span className="mt-3 inline-block text-[12px] font-semibold text-brand">
-                    {isKo ? "회보 보기" : "Read issue"}
-                  </span>
-                </div>
-              </Link>
+          <PortalBox title={magazineTitle} href="/magazine" bodyClassName="flex flex-col">
+            {magazines.length > 0 ? (
+              <ul className="grid flex-1 auto-rows-fr grid-cols-1 gap-px bg-border sm:grid-cols-2">
+                {magazines.map((issue) => (
+                  <li key={issue.id} className="@container min-w-0 bg-card last:odd:col-span-full">
+                    <Link
+                      href={`/magazine/${issue.id}`}
+                      className="group flex h-full items-center gap-3 p-3 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand @max-[16rem]:flex-col @max-[16rem]:text-center lg:p-4"
+                    >
+                      <div className="relative aspect-[5/7] w-[32%] max-w-[136px] shrink-0 overflow-hidden border border-border bg-white md:w-[44%] @max-[16rem]:w-20">
+                        <MagazinePdfCoverLazy
+                          pdfUrl={issue.pdfUrl}
+                          coverImage={issue.coverImage}
+                          alt={`Vol.${issue.volume}`}
+                          sizes="136px"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold tabular-nums text-brand">
+                          VOL.{issue.volume} · {issue.publishedAt}
+                        </p>
+                        <h3 className="mt-2 line-clamp-3 break-keep text-[15px] font-bold leading-snug [overflow-wrap:anywhere] group-hover:text-brand">
+                          {issue.title && issue.title !== magazineMeta.nameKo ? issue.title : magazineTitle}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 break-keep text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                          {issue.subtitle}
+                        </p>
+                        <span className="mt-3 inline-block text-xs font-semibold text-brand group-hover:underline">
+                          {isKo ? "회보 보기" : "Read issue"}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                 {isKo ? "등록된 한인회보가 없습니다." : "No magazine issues are available yet."}
