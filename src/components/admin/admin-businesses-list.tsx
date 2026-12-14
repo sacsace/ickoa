@@ -131,7 +131,16 @@ export function AdminBusinessesList({
           </thead>
           <tbody>
             {list.visible.map((item, index) => (
-              <tr key={item.id} className={ADMIN_TABLE_ROW_CLASS}>
+              <tr
+                key={item.id}
+                className={`${ADMIN_TABLE_ROW_CLASS} group cursor-pointer`}
+                onClick={(event) => {
+                  if (event.target instanceof Element && event.target.closest("a, button")) return;
+                  // Allow copying part of the address without opening the editor.
+                  if (window.getSelection()?.isCollapsed === false) return;
+                  router.push(`/admin/businesses/${item.id}`);
+                }}
+              >
                 <td className="px-3 py-3 text-center text-muted-foreground">
                   {adminListRowNumber(
                     list.filteredCount,
@@ -143,7 +152,7 @@ export function AdminBusinessesList({
                 <td className="max-w-[360px] truncate px-3 py-3" title={`${item.name} · ${item.address}`}>
                   <Link
                     href={`/admin/businesses/${item.id}`}
-                    className="font-medium hover:text-brand hover:underline"
+                    className="font-medium group-hover:text-brand group-hover:underline focus-visible:underline"
                   >
                     {item.name}
                   </Link>
