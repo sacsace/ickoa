@@ -888,14 +888,16 @@ async function prepareBusinessData(data: BusinessInput) {
     lat,
     lng,
     description: data.description?.trim() || data.products?.trim() || null,
-    hideParentCompany: !!data.hideParentCompany,
-    hideCeo: !!data.hideCeo,
-    hideContactPerson: !!data.hideContactPerson,
-    hideContactPhone: !!data.hideContactPhone,
-    hideContactEmail: !!data.hideContactEmail,
-    hideWebsite: !!data.hideWebsite,
-    hideAddress: !!data.hideAddress,
-    hideMapsUrl: !!data.hideMapsUrl,
+    // The admin form omits visibility fields. Prisma skips undefined on update
+    // and uses the schema defaults on create. An explicit false still applies.
+    hideParentCompany: data.hideParentCompany,
+    hideCeo: data.hideCeo,
+    hideContactPerson: data.hideContactPerson,
+    hideContactPhone: data.hideContactPhone,
+    hideContactEmail: data.hideContactEmail,
+    hideWebsite: data.hideWebsite,
+    hideAddress: data.hideAddress,
+    hideMapsUrl: data.hideMapsUrl,
   };
 }
 

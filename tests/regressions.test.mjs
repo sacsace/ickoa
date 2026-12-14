@@ -208,6 +208,43 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
   const gallery = require("@/lib/gallery-data");
   const magazine = require("@/lib/magazine-data");
 
+  await t.test("Admin edits preserve omitted business privacy settings and honor explicit changes", async (t) => {
+    const { businessForViewer } = require("@/lib/business-visibility");
+    const { GET } = require("@/app/api/businesses/route");
+    const category = "category-" + randomUUID();
+    await prisma.businessCategory.create({ data: { name: category, slug: category } });
+    t.after(async () => {
+      await prisma.business.deleteMany({ where: { category } });
+      await prisma.businessCategory.delete({ where: { name: category } });
+    });
+    const input = {
+      name: "테스트 기업", category, region: "미등록", address: "미등록",
+      ceoName: "대표", contactName: "담당자", contactTitle: "과장",
+      contactPhone: "555-0100", contactEmail: "test@example.com",
+    };
+    const created = await admin.createBusiness({
+      ...input, hideContactPerson: true, hideContactPhone: true, hideContactEmail: true,
+      hideParentCompany: true, hideWebsite: true, hideAddress: true, hideMapsUrl: true,
+    });
+    const saved = await admin.updateBusiness(created.id, { ...input, name: "변경된 기업" });
+    assert.equal(saved.name, "변경된 기업");
+    assert.equal(saved.contactEmail, input.contactEmail);
+    for (const key of Object.keys(created).filter((key) => key.startsWith("hide"))) {
+      assert.equal(saved[key], created[key], key);
+    }
+    const response = await GET(new Request("http://localhost/api/businesses?category=" + category));
+    const [api] = await response.json();
+    for (const item of [businessForViewer(saved), api]) {
+      assert.equal(item.ceoName, input.ceoName);
+      for (const key of ["contactName", "contactTitle", "contactEmail", "contactPhone", "phone"]) {
+        assert.equal(item[key], null, key);
+      }
+    }
+    const changed = await admin.updateBusiness(created.id, { ...input, hideContactEmail: false });
+    assert.equal(businessForViewer(changed).contactEmail, input.contactEmail);
+    assert.equal(businessForViewer(changed).contactPhone, null);
+  });
+
   await t.test("Homepage separates the latest public announcements from news before applying limits", async (t) => {
     const { getNews, getNoticeHeadlines } = require("@/lib/data");
     const { HOME_NOTICE_LIMIT } = require("@/lib/news-type");
