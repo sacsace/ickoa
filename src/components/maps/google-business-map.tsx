@@ -1,75 +1,62 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker } from "@vis.gl/react-google-maps";
-import { MapPin } from "lucide-react";
+import { useEffect } from "react";
+import dynamic from "next/dynamic";
+import {
+  APIProvider, APILoadingStatus, Map, AdvancedMarker, useApiLoadingStatus, useMap,
+} from "@vis.gl/react-google-maps";
 
-type Business = {
-  id: string;
-  name: string;
-  category: string;
-  lat: number | null;
-  lng: number | null;
+export type BusinessMapProps = {
+  businesses: { id: string; name: string; lat: number; lng: number }[];
+  onSelect: (id: string) => void;
+  selectedId?: string;
 };
 
-const CHENNAI_CENTER = { lat: 13.0827, lng: 80.2707 };
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+const StreetMap = dynamic(() => import("./street-business-map"), {
+  ssr: false,
+  loading: () => <div className="grid h-full place-items-center text-sm">지도를 불러오는 중입니다.</div>,
+});
 
-export function GoogleBusinessMap({
-  businesses,
-  onSelect,
-  selectedId,
-}: {
-  businesses: Business[];
-  onSelect?: (id: string) => void;
-  selectedId?: string;
-}) {
-  const withCoords = businesses.filter((b) => b.lat != null && b.lng != null);
+function FitBusinesses({ businesses }: Pick<BusinessMapProps, "businesses">) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !businesses.length) return;
+    if (businesses.length === 1) {
+      map.setCenter(businesses[0]);
+      map.setZoom(15);
+      return;
+    }
+    const bounds = new google.maps.LatLngBounds();
+    businesses.forEach((business) => bounds.extend(business));
+    map.fitBounds(bounds, 48);
+  }, [map, businesses]);
+  return null;
+}
 
-  if (!API_KEY) {
-    return (
-      <div className="relative flex aspect-[16/10] items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 lg:min-h-[576px]">
-        <div className="absolute inset-0 opacity-20" style={{
-          backgroundImage: "url('/image/chennai-map-background.webp')",
-          backgroundSize: "cover",
-        }} />
-        {withCoords.map((biz, i) => (
-          <button
-            key={biz.id}
-            onClick={() => onSelect?.(biz.id)}
-            className="absolute transition-transform hover:scale-125"
-            style={{
-              left: `${15 + ((i * 17) % 70)}%`,
-              top: `${20 + ((i * 13) % 60)}%`,
-            }}
-          >
-            <MapPin className={`h-8 w-8 drop-shadow-lg ${selectedId === biz.id ? "fill-foreground text-foreground" : "fill-white/90 text-white/90"}`} />
-          </button>
-        ))}
-        <p className="absolute bottom-4 left-4 rounded-lg bg-black/60 px-3 py-2 text-xs text-white/70">
-          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY 설정 시 Google Maps 활성화
-        </p>
-      </div>
-    );
+function GoogleMap(props: BusinessMapProps) {
+  const status = useApiLoadingStatus();
+  if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
+    return <StreetMap {...props} />;
   }
-
   return (
-    <div className="overflow-hidden rounded-2xl">
-      <APIProvider apiKey={API_KEY}>
-        <Map
-          defaultCenter={CHENNAI_CENTER}
-          defaultZoom={7}
-          mapId="ickoa-business-map"
-          style={{ width: "100%", height: "576px" }}
-        >
-          {withCoords.map((biz) => (
-            <AdvancedMarker
-              key={biz.id}
-              position={{ lat: biz.lat!, lng: biz.lng! }}
-              onClick={() => onSelect?.(biz.id)}
-            />
-          ))}
-        </Map>
-      </APIProvider>
+    <Map defaultCenter={{ lat: 13.0827, lng: 80.2707 }} defaultZoom={10}
+      mapId="ickoa-business-map" style={{ height: "100%" }}>
+      <FitBusinesses businesses={props.businesses} />
+      {props.businesses.map((biz) => (
+        <AdvancedMarker key={biz.id} title={biz.name} position={{ lat: biz.lat, lng: biz.lng }}
+          onClick={() => props.onSelect(biz.id)} />
+      ))}
+    </Map>
+  );
+}
+
+export function GoogleBusinessMap(props: BusinessMapProps) {
+  return (
+    <div className="relative isolate h-[clamp(360px,60vh,576px)] w-full">
+      {API_KEY ? (
+        <APIProvider apiKey={API_KEY}><GoogleMap {...props} /></APIProvider>
+      ) : <StreetMap {...props} />}
     </div>
   );
 }

@@ -35,14 +35,15 @@ export function parseLatLngFromMapsUrl(raw?: string | null): LatLng | null {
   })();
 
   const patterns: RegExp[] = [
-    /@(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
+    // A place URL can also contain the viewport's @lat,lng, far from its pin.
+    /!3d(-?\d+\.?\d*)!4d(-?\d+\.?\d*)/,
     /[?&]q=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
     /[?&]query=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
     /[?&]ll=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
-    /!3d(-?\d+\.?\d*)!4d(-?\d+\.?\d*)/,
     /\/place\/[^/]*\/(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
     /destination=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
     /center=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
+    /@(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/,
   ];
 
   for (const pattern of patterns) {

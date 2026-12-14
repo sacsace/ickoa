@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { MapPin, Phone, Globe, Mail, ExternalLink, X, User } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, MapPin, Phone, Globe, Mail, ExternalLink, X, User } from "lucide-react";
+import type { BusinessSort } from "@/lib/business-sort";
 import { Button } from "@/components/ui/button";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { deleteOwnedBusiness } from "@/actions/business";
@@ -280,12 +281,21 @@ function BusinessDetailDialog({
   );
 }
 
+const columns = [
+  ["number", "순번"], ["category", "업태"], ["name", "기업명"], ["address", "주소"],
+  ["region", "지역"], ["phone", "전화"], ["website", "웹사이트"],
+] as const;
+
 export function BusinessDirectoryTable({
-  businesses,
+  rows,
+  sort,
+  onSort,
   currentUserId,
   manageAll = false,
 }: {
-  businesses: BusinessListItem[];
+  rows: { business: BusinessListItem; number: number }[];
+  sort: BusinessSort;
+  onSort: (key: BusinessSort["key"]) => void;
   currentUserId?: string | null;
   manageAll?: boolean;
 }) {
@@ -296,27 +306,39 @@ export function BusinessDirectoryTable({
 
   return (
     <>
-      <table className="w-full table-fixed text-left text-sm">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[840px] table-fixed text-left text-sm">
         <colgroup>
-          <col className="w-[10%]" />
-          <col className="w-[22%]" />
-          <col className="w-[28%]" />
+          <col className="w-16" />
+          <col className="w-[11%]" />
+          <col className="w-[20%]" />
+          <col className="w-[24%]" />
           <col className="w-[12%]" />
-          <col className="w-[14%]" />
-          <col className="w-[14%]" />
+          <col className="w-[12%]" />
+          <col />
         </colgroup>
         <thead>
           <tr className="border-b border-border bg-muted/30 text-xs text-muted-foreground">
-            <th className="px-4 py-2.5 font-medium md:px-5">업태</th>
-            <th className="px-3 py-2.5 font-medium">기업명</th>
-            <th className="px-3 py-2.5 font-medium">주소</th>
-            <th className="px-3 py-2.5 font-medium">지역</th>
-            <th className="px-3 py-2.5 font-medium">전화</th>
-            <th className="px-3 py-2.5 font-medium md:pr-5">웹사이트</th>
+            {columns.map(([key, label]) => {
+              const active = sort.key === key;
+              const Icon = !active ? ArrowUpDown : sort.direction === "ascending" ? ArrowUp : ArrowDown;
+              return (
+                <th key={key} scope="col" aria-sort={active ? sort.direction : undefined} className="font-medium">
+                  <button
+                    type="button"
+                    onClick={() => onSort(key)}
+                    className={`flex w-full items-center gap-1 whitespace-nowrap py-2.5 hover:bg-muted focus-visible:outline-offset-[-2px] ${key === "number" ? "justify-center" : "px-3"} ${active ? "text-foreground" : ""}`}
+                  >
+                    {label}
+                    <Icon aria-hidden className={`h-3.5 w-3.5 ${active ? "" : "opacity-50"}`} />
+                  </button>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {businesses.map((biz) => {
+          {rows.map(({ business: biz, number }) => {
             const canSee =
               manageAll ||
               (!!currentUserId && biz.ownerId === currentUserId);
@@ -333,8 +355,9 @@ export function BusinessDirectoryTable({
                 className="cursor-pointer hover:bg-muted/30"
                 onClick={() => setSelected(biz)}
               >
-                <td className="px-4 py-3 md:px-5">
-                  <span className="inline-block max-w-full truncate rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <td className="py-3 text-center tabular-nums text-muted-foreground">{number}</td>
+                <td className="px-3 py-3">
+                  <span title={biz.category} className="inline-block max-w-full truncate rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                     {biz.category}
                   </span>
                 </td>
@@ -382,6 +405,7 @@ export function BusinessDirectoryTable({
           })}
         </tbody>
       </table>
+      </div>
 
       <BusinessDetailDialog
         business={selected}

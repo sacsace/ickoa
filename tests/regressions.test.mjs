@@ -11,6 +11,40 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("Directory sorts by category and name descending before paging, and supports all headers", () => {
+  const { sortBusinesses, defaultBusinessSort } = require("@/lib/business-sort");
+  const rows = [
+    { id: "1", category: "건설", name: "한빛", address: "3", region: "다", website: "c.test", phone: "300" },
+    { id: "2", category: "제조", name: "나래", address: "2", region: "나", website: "b.test", contactPhone: "200" },
+    { id: "3", category: "제조", name: "다온", address: "1", region: "가", website: "a.test", phone: "100" },
+  ];
+  const ids = (sort) => sortBusinesses(rows, sort).map((row) => row.business.id);
+  assert.deepEqual(ids(defaultBusinessSort), ["3", "2", "1"]);
+  assert.deepEqual(ids({ key: "category", direction: "ascending" }), ["1", "2", "3"]);
+  assert.deepEqual(ids({ key: "name", direction: "ascending" }), ["2", "3", "1"]);
+  for (const key of ["address", "region", "website", "phone"]) {
+    assert.deepEqual(ids({ key, direction: "ascending" }), ["3", "2", "1"]);
+    assert.deepEqual(ids({ key, direction: "descending" }), ["1", "2", "3"]);
+  }
+  const reversed = sortBusinesses(rows, { key: "number", direction: "descending" });
+  assert.deepEqual(reversed.map((row) => row.number), [3, 2, 1]);
+  assert.equal(reversed[0].business.id, "1");
+  const many = Array.from({ length: 42 }, (_, i) => ({ ...rows[0], id: String(i), name: "기업" + i }));
+  const page = sortBusinesses(many, defaultBusinessSort).slice(20, 40);
+  assert.equal(page[0].number, 21);
+  assert.equal(page[0].business.name, "기업21");
+  assert.deepEqual(rows.map((row) => row.id), ["1", "2", "3"]);
+});
+
+test("Business map uses place coordinates before the map center and excludes unresolved links", () => {
+  const { parseLatLngFromMapsUrl, resolveBusinessCoords } = require("@/lib/google-maps-url");
+  const mapsUrl = "https://www.google.com/maps/place/Office/@12.8,80.1,13z/data=!3d12.9!4d80.2";
+  assert.deepEqual(parseLatLngFromMapsUrl(mapsUrl), { lat: 12.9, lng: 80.2 });
+  assert.deepEqual(resolveBusinessCoords({ mapsUrl, lat: 13, lng: 80 }), { lat: 13, lng: 80 });
+  assert.equal(parseLatLngFromMapsUrl("https://maps.app.goo.gl/example"), null);
+  assert.equal(parseLatLngFromMapsUrl("https://maps.google.com/?q=99,211"), null);
+});
+
 test("Notice dates follow Chennai midnight and preserve the original time of day", () => {
   const midnight = new Date("2026-12-31T18:30:00.123Z");
   assert.equal(noticeDateInput(midnight), "2027-01-01");

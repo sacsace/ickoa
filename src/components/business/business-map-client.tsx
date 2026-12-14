@@ -39,11 +39,16 @@ export function BusinessMapClient({
   }, [businesses, activeCategory]);
 
   const mappable = useMemo(
-    () => filtered.filter((b) => b.lat != null && b.lng != null),
+    () => filtered.filter((b): b is Business & { lat: number; lng: number } =>
+      b.lat != null && b.lng != null && Math.abs(b.lat) <= 90 && Math.abs(b.lng) <= 180),
     [filtered],
   );
 
-  const selected = businesses.find((b) => b.id === selectedId);
+  const selected = mappable.find((b) => b.id === selectedId);
+  function changeCategory(category: string | null) {
+    setActiveCategory(category);
+    setSelectedId(null);
+  }
 
   return (
     <>
@@ -51,16 +56,16 @@ export function BusinessMapClient({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setActiveCategory(null)}
+            onClick={() => changeCategory(null)}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${!activeCategory ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground"}`}
           >
-            All
+            전체
           </button>
           {categoryOptions.map((cat) => (
             <button
               key={cat}
               type="button"
-              onClick={() => setActiveCategory(cat)}
+              onClick={() => changeCategory(cat)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${activeCategory === cat ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground"}`}
             >
               {cat}
@@ -76,13 +81,15 @@ export function BusinessMapClient({
       </div>
 
       <div className="w-full space-y-4">
-        <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-border">
-          <GoogleBusinessMap
-            businesses={mappable}
-            onSelect={setSelectedId}
-            selectedId={selectedId ?? undefined}
-          />
-        </div>
+        {mappable.length > 0 && (
+          <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-border">
+            <GoogleBusinessMap
+              businesses={mappable}
+              onSelect={setSelectedId}
+              selectedId={selectedId ?? undefined}
+            />
+          </div>
+        )}
 
         <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-border bg-card p-5 md:p-6">
           {selected ? (
@@ -132,13 +139,6 @@ export function BusinessMapClient({
           )}
         </div>
       </div>
-
-      {filtered.length > 0 && mappable.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          등록된 구글맵 링크에서 좌표를 읽지 못했습니다. 공유 링크에 위치가 포함된 URL을
-          사용하거나, 기업 정보를 다시 저장해 주세요.
-        </p>
-      ) : null}
     </>
   );
 }

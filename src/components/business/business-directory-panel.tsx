@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
+import { useMemo, useState } from "react";
+import { defaultBusinessSort, sortBusinesses, type BusinessSort } from "@/lib/business-sort";
 import {
   BusinessDirectoryTable,
   type BusinessListItem,
@@ -27,8 +28,15 @@ export function BusinessDirectoryPanel({
   loggedIn: boolean;
   mineOnly?: boolean;
 }) {
-  const getSearchText = useCallback((item: BusinessListItem) => item.id, []);
-  const list = useGuideList(businesses, getSearchText, BUSINESS_PAGE_SIZE);
+  const [sort, setSort] = useState<BusinessSort>(defaultBusinessSort);
+  const rows = useMemo(() => sortBusinesses(businesses, sort), [businesses, sort]);
+  const list = useGuideList(rows, (row) => row.business.name, BUSINESS_PAGE_SIZE);
+
+  function changeSort(key: BusinessSort["key"]) {
+    const ascending = key === sort.key ? sort.direction === "descending" : key !== "number";
+    setSort({ key, direction: ascending ? "ascending" : "descending" });
+    list.setPage(1);
+  }
 
   return (
     <div className="mt-8 w-full border border-border bg-card">
@@ -73,7 +81,9 @@ export function BusinessDirectoryPanel({
       ) : (
         <>
           <BusinessDirectoryTable
-            businesses={list.visible}
+            rows={list.visible}
+            sort={sort}
+            onSort={changeSort}
             currentUserId={currentUserId}
             manageAll={manageAll}
           />
