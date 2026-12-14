@@ -87,7 +87,7 @@ export function BoardPostList({
               return (
                 <tr
                   key={post.id}
-                  className="border-b border-border last:border-b-0 hover:bg-muted/40"
+                  className="h-[42px] border-b border-border last:border-b-0 hover:bg-muted/40"
                 >
                   <td className="whitespace-nowrap px-2 py-2 text-center text-muted-foreground">
                     {firstNumber - index}
