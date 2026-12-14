@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +56,58 @@ test("The combined events menu retains every gallery destination once", () => {
   assert.deepEqual(menus[0].children.map((item) => item.href), [
     "/events", "/gallery", "/gallery?category=life", "/gallery?category=ickoa", "/gallery?category=clubs",
   ]);
+});
+
+test("Magazine files added at runtime support full and partial reads from the upload volume", async () => {
+  const { GET } = require("@/app/api/magazine/[file]/route");
+  const root = mkdtempSync(join(tmpdir(), "ickoa-magazine-"));
+  const previous = process.env.UPLOAD_ROOT;
+  const file = "123-___.PDF";
+  const read = (range, name = file) => GET(new Request("http://localhost/magazine/" + name, {
+    headers: range ? { Range: range } : {},
+  }), { params: Promise.resolve({ file: name }) });
+  try {
+    process.env.UPLOAD_ROOT = root;
+    assert.equal((await read()).status, 404);
+    mkdirSync(join(root, "magazine"));
+    writeFileSync(join(root, "magazine", file), "%PDF-1.7");
+    const full = await read();
+    assert.equal(full.status, 200);
+    assert.equal(full.headers.get("content-type"), "application/pdf");
+    assert.equal(full.headers.get("accept-ranges"), "bytes");
+    assert.equal(await full.text(), "%PDF-1.7");
+    const first = await read("bytes=0-3");
+    assert.equal(first.status, 206);
+    assert.equal(first.headers.get("content-range"), "bytes 0-3/8");
+    assert.equal(first.headers.get("content-length"), "4");
+    assert.equal(await first.text(), "%PDF");
+    assert.equal(await (await read("bytes=5-")).text(), "1.7");
+    assert.equal(await (await read("bytes=-3")).text(), "1.7");
+    assert.equal((await read("bytes=8-")).status, 416);
+    assert.equal((await read(null, "../" + file)).status, 404);
+    assert.equal((await read(null, "document.html")).status, 404);
+    assert.equal(await (await read("bytes=0-3", "dynamic-korean-vol16.pdf")).text(), "%PDF");
+  } finally {
+    if (previous === undefined) delete process.env.UPLOAD_ROOT;
+    else process.env.UPLOAD_ROOT = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Editor tables support optional headings and turn spreadsheet text into escaped cells", () => {
+  const { blankTableHtml, tabularTextHtml } = require("@/components/community/editor-table");
+  const { plainTextFromHtml } = require("@/lib/sanitize-html");
+  const meeting = blankTableHtml(11, 5, true);
+  assert.equal(meeting.match(/<tr>/g).length, 11);
+  assert.equal(meeting.match(/<th scope="col">/g).length, 5);
+  assert.equal(meeting.match(/<td>/g).length, 50);
+  assert.equal(plainTextFromHtml(meeting), "");
+  assert.equal(blankTableHtml(1, 2, false).match(/<td>/g).length, 2);
+  assert.doesNotMatch(blankTableHtml(2, 2, false), /<th/);
+  assert.equal(tabularTextHtml("안내문\n다음 문단"), "");
+  const cells = tabularTextHtml("시간\t안건\r\n18:00\t<문서> & 안내\r\n");
+  assert.match(cells, /<td>&lt;문서&gt; &amp; 안내<\/td>/);
+  assert.equal(plainTextFromHtml(cells), "시간\t안건\n18:00\t<문서> & 안내");
 });
 
 test("Editor styles preserve paragraph formatting, colors and responsive image placement", () => {
@@ -256,6 +308,24 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     await assertOrder([ids[1], ids[0], ids[2]]);
   });
 
+  await t.test("A notice retains editable tables, header cells and merged cells after saving", async (t) => {
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const { default: NewsDetail } = require("@/app/(site)/news/[id]/page");
+    const { getAdminNewsForEdit } = require("@/lib/admin-news");
+    const content = '<table style="width: 465pt;"><thead><tr><th scope="col" colspan="2" ' +
+      'style="background-color: rgb(217, 226, 243); text-align: center;">안건</th></tr></thead>' +
+      '<tbody><tr><td rowspan="2" style="border: 1px solid black;">회의</td><td>개회</td></tr>' +
+      '<tr><td>폐회</td></tr></tbody></table>';
+    const input = { type: "notice", title: "회의 일정", region: "Chennai", content };
+    const { id } = await admin.createNews(input);
+    t.after(() => prisma.news.deleteMany({ where: { id } }));
+    assert.equal((await getAdminNewsForEdit(id, "notice")).content, content);
+    const changed = content.replace("개회", "개회 인사");
+    await admin.updateNews(id, { ...input, content: changed });
+    const page = await NewsDetail({ params: Promise.resolve({ id }) });
+    assert.ok(renderToStaticMarkup(page).includes(changed));
+  });
+
   await t.test("A resized notice image keeps its width and is not repeated as a cover", async (t) => {
     const { renderToStaticMarkup } = require("react-dom/server");
     const { default: NewsDetail } = require("@/app/(site)/news/[id]/page");
@@ -347,8 +417,15 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     });
     t.after(() => prisma.magazineIssue.delete({ where: { id: issue.id } }));
     assert.equal((await magazine.getLatestMagazineIssue()).pdfUrl, "/test.pdf");
+    assert.equal((await magazine.getLatestMagazineIssue()).coverImage, "/cover.jpg");
     assert.equal((await magazine.getLatestMagazineIssue()).title, magazineTitle);
-    await prisma.magazineIssue.update({ where: { id: issue.id }, data: { title: "한인회보" } });
+    await prisma.magazineIssue.update({
+      where: { id: issue.id },
+      data: { title: "한인회보", coverImage: "/magazine/dynamic-korean-cover-vol17.png" },
+    });
+    assert.equal((await magazine.getMagazineIssue("vol-16")).coverImage, "");
+    assert.equal((await magazine.getLatestMagazineIssue()).coverImage, "");
+    assert.equal((await magazine.getPublishedMagazineIssues())[0].coverImage, "");
     assert.equal((await magazine.getPublishedMagazineIssues())[0].title, magazineTitle);
     await prisma.magazineIssue.update({ where: { id: issue.id }, data: { title: "창립 특집호" } });
     assert.equal((await magazine.getMagazineIssue("vol-16")).title, "창립 특집호");
@@ -360,5 +437,32 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(await magazine.getLatestMagazineIssue(), null);
     await admin.toggleMagazinePublished(issue.id, true);
     assert.equal((await magazine.getPublishedMagazineIssues())[0].pdfUrl, "/test.pdf");
+  });
+
+  await t.test("A PDF-only issue needs no default image and is readable immediately after upload", async (t) => {
+    const { isS3Enabled } = require("@/lib/s3");
+    if (isS3Enabled()) return t.skip("Only run against local upload storage");
+    const { GET } = require("@/app/api/magazine/[file]/route");
+    const previous = process.env.UPLOAD_ROOT;
+    const root = mkdtempSync(join(tmpdir(), "ickoa-issue-"));
+    process.env.UPLOAD_ROOT = root;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    });
+    const form = new FormData();
+    form.set("volume", "1");
+    form.set("publishedAt", "2002-02");
+    form.set("pdf", new File(["%PDF-1.7"], "한인회보", { type: "application/pdf" }));
+    const issue = await admin.createMagazineIssue(form);
+    t.after(() => prisma.magazineIssue.delete({ where: { id: issue.id } }));
+    assert.equal(issue.coverImage, "");
+    assert.match(issue.pdfUrl, /^\/magazine\/[\w.-]+\.pdf$/);
+    const response = await GET(new Request("http://localhost" + issue.pdfUrl), {
+      params: Promise.resolve({ file: issue.pdfUrl.split("/").pop() }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "%PDF-1.7");
   });
 });

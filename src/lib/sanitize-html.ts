@@ -1,3 +1,5 @@
+import { inlineClipboardStyles, sanitizeTableStyle } from "@/lib/table-styles";
+
 const ALLOWED_TAGS = new Set([
   "p",
   "br",
@@ -20,6 +22,16 @@ const ALLOWED_TAGS = new Set([
   "img",
   "figure",
   "figcaption",
+  "table",
+  "caption",
+  "colgroup",
+  "col",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "th",
+  "td",
 ]);
 
 const ALLOWED_ATTRS = new Set([
@@ -48,7 +60,7 @@ const allowedStyles: Record<string, RegExp> = {
   "max-width": /^(?:\d+(?:\.\d+)?(?:%|px)|auto)$/,
   height: /^(?:\d+(?:\.\d+)?(?:%|px)|auto)$/,
   "text-align": /^(?:left|right|center|justify|start|end)$/,
-  "font-size": /^(?:(?:x{1,2}-)?small|medium|(?:x{1,3}-)?large|[1-4]\dpx)$/,
+  "font-size": /^(?:(?:x{1,2}-)?small|medium|(?:x{1,3}-)?large|[1-4]\dpx|(?:[6-9]|[1-4]\d)(?:\.\d+)?pt)$/,
   "font-weight": /^(?:normal|bold|[1-9]00)$/,
   "font-style": /^(?:normal|italic)$/,
   "text-decoration": /^(?:underline|line-through|none)$/,
@@ -77,7 +89,7 @@ export function sanitizeInlineStyle(value: string) {
 }
 
 /** 게시글 HTML 저장/표시용 간단 새니타이즈 */
-export function sanitizePostHtml(html: string) {
+export function sanitizePostHtml(html: string, options?: { fromClipboard?: boolean }) {
   if (!html) return "";
   if (typeof window === "undefined") {
     return html
@@ -89,6 +101,7 @@ export function sanitizePostHtml(html: string) {
 
   const template = document.createElement("template");
   template.innerHTML = html;
+  if (options?.fromClipboard) inlineClipboardStyles(template.content);
 
   const walk = (node: Node) => {
     const children = Array.from(node.childNodes);
@@ -107,6 +120,11 @@ export function sanitizePostHtml(html: string) {
           el = span;
           tag = "span";
         }
+        // Office clipboard fragments may include metadata, scripts and style sheets.
+        if (["style", "script", "title", "xml", "noscript", "template"].includes(tag)) {
+          el.remove();
+          continue;
+        }
         if (!ALLOWED_TAGS.has(tag)) {
           walk(el);
           el.replaceWith(...Array.from(el.childNodes));
@@ -116,6 +134,10 @@ export function sanitizePostHtml(html: string) {
         if (align && allowedStyles["text-align"].test(align)) el.style.textAlign = align;
         for (const attr of Array.from(el.attributes)) {
           const name = attr.name.toLowerCase();
+          if ((tag === "th" || tag === "td") && (name === "colspan" || name === "rowspan")
+            && /^[1-9]\d{0,2}$/.test(attr.value)) continue;
+          if ((tag === "col" || tag === "colgroup") && name === "span" && /^[1-9]\d{0,2}$/.test(attr.value)) continue;
+          if (tag === "th" && name === "scope" && /^(col|row|rowgroup|colgroup)$/.test(attr.value)) continue;
           if (!ALLOWED_ATTRS.has(name)) {
             el.removeAttribute(attr.name);
             continue;
@@ -135,7 +157,9 @@ export function sanitizePostHtml(html: string) {
             }
           }
           if (name === "style") {
-            const cleaned = sanitizeInlineStyle(attr.value);
+            const cleaned = el.closest("table") && tag !== "img"
+              ? sanitizeTableStyle(el.style)
+              : sanitizeInlineStyle(attr.value);
             if (cleaned) el.setAttribute("style", cleaned);
             else el.removeAttribute("style");
           }
@@ -172,6 +196,8 @@ export function isHtmlContent(content: string) {
 export function plainTextFromHtml(html: string) {
   return html
     .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/t[dh]>\s*(?=<t[dh]\b)/gi, "\t")
+    .replace(/<\/tr>/gi, "\n")
     .replace(/<\/p>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ")

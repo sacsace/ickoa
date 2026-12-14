@@ -159,6 +159,38 @@ body {
   border-bottom: 0;
 }
 
+/* Shared by the editor and published content. */
+.rich-content table {
+  margin: 0.75rem auto;
+  border-collapse: collapse;
+  text-align: left;
+}
+.rich-content :is(th, td) {
+  padding: 0.35rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--foreground) 40%, var(--border));
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.rich-content table.editor-table {
+  width: 100%;
+}
+.rich-content table.editor-table :is(th, td) {
+  min-width: 4rem;
+}
+.rich-content table.editor-table th {
+  background: var(--accent);
+}
+.rich-content th {
+  font-weight: 700;
+  text-align: center;
+}
+.rich-content :is(th, td) > p {
+  margin: 0;
+}
+.rich-content[contenteditable] :is(th, td) {
+  cursor: text;
+}
+
 .community-card,
 .hub-card {
   border: 1px solid var(--border);

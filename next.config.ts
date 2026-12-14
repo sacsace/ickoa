@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        // Files added to the volume after Next.js starts are absent from its public file list.
+        {
+          source: "/magazine/:file([^/]+\\.[a-zA-Z]+)",
+          destination: "/api/magazine/:file",
+        },
         {
           source: "/history/:path*",
           destination: "/api/history/:path*",

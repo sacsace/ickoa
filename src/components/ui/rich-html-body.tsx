@@ -36,7 +36,7 @@ export function RichHtmlBody({
   return (
     <>
       <div
-        className={cn(defaultClassName, className)}
+        className={cn("rich-content min-w-0 max-w-full overflow-x-auto", defaultClassName, className)}
         dangerouslySetInnerHTML={{ __html: sanitizePostHtml(content) }}
         onClick={(e) => {
           const target = e.target;

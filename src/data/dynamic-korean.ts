@@ -47,6 +47,12 @@ export const magazineMeta = {
     "No.159/160&161, Dhanalakshmi co-op nagar, Phase-1, Vellanthangal Village, Thandalam Panchayat, Sriperumbudur Taluk 602 105",
 };
 
+// Older uploads without an explicit cover all stored the same unrelated image.
+export function magazineCoverImage(src: string) {
+  const image = src.trim();
+  return image === "/magazine/dynamic-korean-cover-vol17.png" ? "" : image;
+}
+
 /** Vol.16 (December 2023) — extracted from official PDF */
 export const dynamicKoreanVol16: MagazineIssue = {
   id: "vol-16",
@@ -54,7 +60,7 @@ export const dynamicKoreanVol16: MagazineIssue = {
   title: magazineMeta.nameKo,
   subtitle: "재인도 첸나이 한인회보",
   publishedAt: "2023-12",
-  coverImage: "/magazine/dynamic-korean-cover-vol17.png",
+  coverImage: "",
   pdfUrl: "/magazine/dynamic-korean-vol16.pdf",
   editorNote:
     "코로나의 아픔을 뒤로하고, 제16호 한인회보 발행을 시작으로 해가 가기 전에 기지개를 펴고 전열을 가다듬고자 합니다. 없는 것보다 있는 것이 나은 한인회 — 막막할 때 미약하나마 힘이 되는 공동체를 꿈꿉니다.",

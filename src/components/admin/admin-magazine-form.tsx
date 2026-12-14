@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { FileUp } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { AdminFileUpload } from "@/components/admin/admin-file-upload";
@@ -23,6 +24,7 @@ export function AdminMagazineForm() {
     coverUrl: "",
   });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -81,9 +83,32 @@ export function AdminMagazineForm() {
           <textarea value={form.editorNote} onChange={(e) => setForm({ ...form, editorNote: e.target.value })} rows={3} className="w-full border border-border bg-background px-4 py-3 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">PDF 파일 *</label>
-          <input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)} className="w-full text-sm" required />
-          <p className="mt-1 text-xs text-muted-foreground">최대 25MB · PDF 형식</p>
+          <label htmlFor="magazine-pdf" className="mb-1 block text-xs text-muted-foreground">PDF 파일 *</label>
+          <div className="flex items-center gap-3">
+            <input
+              id="magazine-pdf"
+              ref={pdfInput}
+              type="file"
+              accept="application/pdf,.pdf"
+              disabled={isPending}
+              hidden
+              onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+            />
+            <Button
+              type="button"
+              className="shrink-0"
+              disabled={isPending}
+              onClick={() => pdfInput.current?.click()}
+              aria-describedby="magazine-pdf-name magazine-pdf-hint"
+            >
+              <FileUp className="h-4 w-4" aria-hidden />
+              PDF 파일 선택
+            </Button>
+            <span id="magazine-pdf-name" aria-live="polite" className="min-w-0 break-all text-sm">
+              {pdfFile?.name ?? "선택한 파일 없음"}
+            </span>
+          </div>
+          <p id="magazine-pdf-hint" className="mt-1 text-xs text-muted-foreground">최대 25MB · PDF 형식</p>
         </div>
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">표지 이미지 (선택)</label>

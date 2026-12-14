@@ -1,109 +1,73 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import { cn } from "@/lib/utils";
+import { pdfjs } from "react-pdf";
+import { BookOpen } from "lucide-react";
 
-type MagazinePdfCoverProps = {
-  pdfUrl?: string | null;
-  fallbackSrc: string;
-  alt: string;
-  className?: string;
-  /** Next/Image sizes for the fallback */
-  sizes?: string;
-  /** Prefer PDF page 1 when pdfUrl exists (default true). */
-  preferPdf?: boolean;
-};
+pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-/**
- * Renders the first page of a magazine PDF as the cover.
- * Falls back to coverImage while loading or if PDF rendering fails.
- * pdf.js is imported only in the browser — never at module top-level (SSR).
- */
-export function MagazinePdfCover({
-  pdfUrl,
-  fallbackSrc,
-  alt,
-  className,
-  sizes = "320px",
-  preferPdf = true,
-}: MagazinePdfCoverProps) {
+export function MagazinePdfCover({ pdfUrl, alt }: { pdfUrl: string; alt: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [renderedUrl, setRenderedUrl] = useState<string | null>(null);
-  const ready = preferPdf && Boolean(pdfUrl) && renderedUrl === pdfUrl;
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
-    if (!preferPdf || !pdfUrl) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
     let cancelled = false;
+    let task: ReturnType<typeof pdfjs.getDocument> | undefined;
 
-    (async () => {
+    async function draw(target: HTMLCanvasElement) {
       try {
-        const { pdfjs } = await import("react-pdf");
-        pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-
-        const loadingTask = pdfjs.getDocument({
-          url: pdfUrl,
-          withCredentials: false,
-        });
-        const doc = await loadingTask.promise;
+        task = pdfjs.getDocument({ url: pdfUrl, disableAutoFetch: true, disableStream: true });
+        const doc = await task.promise;
         if (cancelled) return;
         const page = await doc.getPage(1);
         if (cancelled) return;
 
         const base = page.getViewport({ scale: 1 });
-        // Target ~900px wide for crisp covers
-        const scale = Math.min(2.2, 900 / base.width);
+        const scale = Math.min(900 / base.width, 1280 / base.height, 2.2);
         const viewport = page.getViewport({ scale });
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("canvas unavailable");
-
-        const renderTask = page.render({
-          canvasContext: ctx,
-          viewport,
-        } as Parameters<typeof page.render>[0]);
-        await renderTask.promise;
-
-        if (!cancelled) setRenderedUrl(pdfUrl);
+        target.width = Math.ceil(viewport.width);
+        target.height = Math.ceil(viewport.height);
+        await page.render({ canvas: target, viewport }).promise;
+        if (!cancelled) setStatus("ready");
       } catch {
-        if (!cancelled) setRenderedUrl(null);
+        if (!cancelled) setStatus("error");
+      } finally {
+        if (!cancelled) await task?.destroy();
       }
-    })();
+    }
 
+    // Avoid opening every PDF in the archive at once.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || cancelled) return;
+      observer.disconnect();
+      void draw(canvas);
+    }, { rootMargin: "300px" });
+    observer.observe(canvas);
     return () => {
       cancelled = true;
+      observer.disconnect();
+      if (task && !task.destroyed) void task.destroy();
     };
-  }, [pdfUrl, preferPdf]);
+  }, [pdfUrl]);
 
-  const showFallback = !ready;
+  if (status === "error") {
+    return (
+      <div role="img" aria-label={alt} className="grid h-full w-full place-items-center bg-muted">
+        <BookOpen className="h-8 w-8 text-muted-foreground" aria-hidden />
+      </div>
+    );
+  }
 
   return (
-    <div className={cn("relative h-full w-full overflow-hidden bg-muted", className)}>
-      {showFallback ? (
-        <Image
-          src={fallbackSrc}
-          alt={alt}
-          fill
-          className="object-cover object-top"
-          sizes={sizes}
-        />
-      ) : null}
-      {preferPdf && pdfUrl ? (
-        <canvas
-          key={pdfUrl}
-          ref={canvasRef}
-          aria-label={alt}
-          className={cn(
-            "pointer-events-none absolute inset-0 h-full w-full object-cover object-top",
-            ready ? "opacity-100" : "opacity-0",
-          )}
-        />
-      ) : null}
-    </div>
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={alt}
+      aria-busy={status === "loading"}
+      className="absolute inset-0 h-full w-full bg-white object-contain"
+    />
   );
 }

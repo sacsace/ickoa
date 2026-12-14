@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import {
+  magazineCoverImage,
   magazineMeta,
   magazineIssues as staticIssues,
   type MagazineIssue,
@@ -16,7 +17,7 @@ function mergeWithStaticContent(db: DbIssue): MagazineIssue {
     title: /^(?:다이나믹 코리안|dynamic korean|한인회보)$/i.test(db.title.trim()) ? magazineMeta.nameKo : db.title,
     subtitle: db.subtitle,
     publishedAt: db.publishedAt,
-    coverImage: db.coverImage,
+    coverImage: magazineCoverImage(db.coverImage),
     pdfUrl: db.pdfUrl,
     editorNote: db.editorNote ?? staticIssue?.editorNote,
     editorNoteEn: staticIssue?.editorNoteEn,

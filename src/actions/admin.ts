@@ -1094,16 +1094,13 @@ export async function createMagazineIssue(formData: FormData) {
 
   const { uploadMagazineFile } = await import("@/lib/s3");
   const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
-  const pdfUrl = await uploadMagazineFile(pdfBuffer, pdfFile.name, pdfFile.type);
+  const pdfName = /\.pdf$/i.test(pdfFile.name) ? pdfFile.name : `${pdfFile.name}.pdf`;
+  const pdfUrl = await uploadMagazineFile(pdfBuffer, pdfName, pdfFile.type);
 
   let coverImage = coverUrlInput;
   if (coverFile && coverFile.size > 0) {
     const coverBuffer = Buffer.from(await coverFile.arrayBuffer());
     coverImage = await uploadMagazineFile(coverBuffer, coverFile.name, coverFile.type);
-  }
-  // Cover is optional — site UI renders PDF page 1 as the main image when pdfUrl exists.
-  if (!coverImage) {
-    coverImage = "/magazine/dynamic-korean-cover-vol17.png";
   }
 
   const slug = `vol-${volume}`;

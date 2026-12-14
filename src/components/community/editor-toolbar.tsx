@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Highlighter,
   ImageIcon, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, List,
-  ListOrdered, Quote, Redo2, RemoveFormatting, Strikethrough, Underline, Undo2,
+  ListOrdered, Quote, Redo2, RemoveFormatting, Strikethrough, Table2, Underline, Undo2,
   type LucideIcon,
 } from "lucide-react";
+import { InsertTableDialog } from "@/components/community/insert-table-dialog";
 
 type Tool = [label: string, icon: LucideIcon, command: string, value?: string];
 const groups: Tool[][] = [
@@ -25,7 +26,7 @@ const groups: Tool[][] = [
   ],
   [
     ["링크", Link2, "createLink"], ["링크 해제", Link2Off, "unlink"],
-    ["이미지", ImageIcon, "image"],
+    ["이미지", ImageIcon, "image"], ["표 삽입", Table2, "table"],
   ],
   [
     ["실행 취소", Undo2, "undo"], ["다시 실행", Redo2, "redo"],
@@ -44,13 +45,15 @@ const buttonClass = "inline-flex size-8 items-center justify-center rounded text
 const selectClass = "h-8 rounded border border-border bg-card px-1.5 text-xs text-foreground";
 
 export function EditorToolbar({
-  run, uploading, imageSelected,
+  run, uploading, imageSelected, onInsertTable,
 }: {
   run: (command: string, value?: string) => void;
   uploading: boolean;
   imageSelected: boolean;
+  onInsertTable: (rows: number, columns: number, header: boolean) => void;
 }) {
   const [palette, setPalette] = useState<string | null>(null);
+  const [tableOpen, setTableOpen] = useState(false);
   const colorsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -142,11 +145,12 @@ export function EditorToolbar({
               type="button"
               title={label}
               aria-label={label}
+              aria-haspopup={command === "table" ? "dialog" : undefined}
               data-image-resize-ui={command.startsWith("justify") ? "" : undefined}
               disabled={(uploading && command === "image") || (imageSelected && command === "justifyFull")}
               className={buttonClass}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => run(command, value)}
+              onClick={() => command === "table" ? setTableOpen(true) : run(command, value)}
             >
               <Icon className="size-4" />
             </button>
@@ -154,6 +158,7 @@ export function EditorToolbar({
         </div>
       ))}
       {uploading && <span className="text-xs text-muted-foreground">업로드 중...</span>}
+      {tableOpen && <InsertTableDialog onInsert={onInsertTable} onClose={() => setTableOpen(false)} />}
     </div>
   );
 }

@@ -67,7 +67,7 @@ export function DynamicKoreanSection({ issue }: Props) {
             <div className="relative aspect-[3/4] max-h-[480px]">
               <MagazinePdfCoverLazy
                 pdfUrl={issue.pdfUrl}
-                fallbackSrc={issue.coverImage}
+                coverImage={issue.coverImage}
                 alt={`${magazineMeta.name} Vol.${issue.volume}`}
                 sizes="400px"
               />

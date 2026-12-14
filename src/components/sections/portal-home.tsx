@@ -276,7 +276,7 @@ export function PortalHome({
                 <div className="relative h-[140px] w-[100px] shrink-0 overflow-hidden border border-border bg-muted">
                   <MagazinePdfCoverLazy
                     pdfUrl={magazine.pdfUrl}
-                    fallbackSrc={magazine.coverImage}
+                    coverImage={magazine.coverImage}
                     alt={issueTitle}
                     sizes="100px"
                   />

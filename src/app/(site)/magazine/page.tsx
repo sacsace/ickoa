@@ -44,7 +44,7 @@ export default async function MagazinePage({
                 <div className="relative aspect-[3/4] transition-transform group-hover:scale-[1.02]">
                   <MagazinePdfCoverLazy
                     pdfUrl={issue.pdfUrl}
-                    fallbackSrc={issue.coverImage}
+                    coverImage={issue.coverImage}
                     alt={`Vol.${issue.volume}`}
                     sizes="400px"
                   />

@@ -1,12 +1,13 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
+import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
+import { magazineCoverImage } from "@/data/dynamic-korean";
 import { Button } from "@/components/ui/button";
 import { deleteMagazineIssue, toggleMagazinePublished } from "@/actions/admin";
 
@@ -44,7 +45,12 @@ export function AdminMagazineDetail({ issue }: { issue: MagazineDetail }) {
       <article className="border border-border">
         <div className="flex flex-col gap-6 p-4 md:flex-row md:p-6">
           <div className="relative mx-auto h-56 w-40 shrink-0 overflow-hidden bg-muted">
-            <Image src={issue.coverImage} alt={`Vol.${issue.volume}`} fill className="object-cover object-top" sizes="160px" />
+            <MagazinePdfCoverLazy
+              pdfUrl={issue.pdfUrl}
+              coverImage={magazineCoverImage(issue.coverImage)}
+              alt={`Vol.${issue.volume}`}
+              sizes="160px"
+            />
           </div>
           <div className="min-w-0 flex-1 text-sm">
             <p className="text-xs text-muted-foreground">발행 {issue.publishedAt} · {issue.published ? "공개" : "비공개"}</p>

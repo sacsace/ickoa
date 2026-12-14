@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EditorToolbar } from "@/components/community/editor-toolbar";
+import { blankTableHtml, moveTableCaret, tabularTextHtml } from "@/components/community/editor-table";
 import { cn } from "@/lib/utils";
 import { sanitizePostHtml } from "@/lib/sanitize-html";
 
@@ -59,7 +60,7 @@ export function ContentEditor({
 
   useEffect(() => {
     if (!ref.current || synced.current) return;
-    ref.current.innerHTML = value || "";
+    ref.current.innerHTML = sanitizePostHtml(value || "");
     synced.current = true;
   }, [value]);
 
@@ -215,6 +216,32 @@ export function ContentEditor({
     emitChange();
   }
 
+  function insertTableContent(html: string) {
+    const editor = ref.current;
+    if (!editor) return;
+    focusEditor();
+    const selection = window.getSelection();
+    const node = selection?.anchorNode;
+    const table = (node instanceof Element ? node : node?.parentElement)?.closest("table");
+    if (table && editor.contains(table)) {
+      // Insert a second table after the current one, never inside a cell.
+      const after = document.createRange();
+      after.setStartAfter(table);
+      after.collapse(true);
+      selection?.removeAllRanges();
+      selection?.addRange(after);
+    }
+    const tail = /<\/table>\s*$/i.test(html) ? "<p><br></p>" : "";
+    document.execCommand("insertHTML", false, html + tail);
+    const inserted = editor.querySelector<HTMLTableElement>("table[data-editor-insert]");
+    if (inserted) {
+      delete inserted.dataset.editorInsert;
+      const first = inserted.rows[0]?.cells[0];
+      if (first) selection?.collapse(first, 0);
+    }
+    emitChange();
+  }
+
   function insertImageHtml(url: string, alt = "이미지") {
     const editor = ref.current;
     if (!editor) return;
@@ -262,6 +289,16 @@ export function ContentEditor({
   }
 
   async function onPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const html = e.clipboardData.getData("text/html");
+    // Office apps may include both an editable table and a screenshot of it.
+    const table = /<table\b/i.test(html)
+      ? sanitizePostHtml(html, { fromClipboard: true })
+      : tabularTextHtml(e.clipboardData.getData("text/plain"));
+    if (table) {
+      e.preventDefault();
+      insertTableContent(table);
+      return;
+    }
     const items = Array.from(e.clipboardData?.items ?? []);
     const imageItem = items.find((item) => item.type.startsWith("image/"));
     if (!imageItem) return;
@@ -304,7 +341,12 @@ export function ContentEditor({
         }}
       />
       <div className="sticky top-[73px] z-30 bg-card lg:top-[151px] [.admin-shell_&]:top-0">
-        <EditorToolbar run={run} uploading={uploading} imageSelected={!!selectedImg} />
+        <EditorToolbar
+          run={run}
+          uploading={uploading}
+          imageSelected={!!selectedImg}
+          onInsertTable={(rows, columns, header) => insertTableContent(blankTableHtml(rows, columns, header))}
+        />
         {imageCount > 0 && (
           <div
             data-image-resize-ui
@@ -388,13 +430,16 @@ export function ContentEditor({
           suppressContentEditableWarning
           style={{ minHeight }}
           className={cn(
-            "block w-full overflow-y-auto px-3 py-3 text-sm leading-relaxed outline-none",
+            "rich-content block w-full overflow-auto px-3 py-3 text-sm leading-relaxed outline-none",
             editorChrome,
             editorClassName,
           )}
           onInput={emitChange}
           onBlur={emitChange}
           onPaste={onPaste}
+          onKeyDown={(e) => {
+            if (e.key === "Tab" && moveTableCaret(e.currentTarget, e.shiftKey)) e.preventDefault();
+          }}
           onClick={onEditorClick}
           onDragOver={(e) => {
             if (Array.from(e.dataTransfer.types).includes("Files")) {

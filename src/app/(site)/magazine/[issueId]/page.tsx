@@ -58,7 +58,7 @@ export default async function MagazineIssuePage({
           <div className="relative mx-auto aspect-[3/4] w-full max-w-xs shrink-0 overflow-hidden rounded-2xl shadow-lg md:mx-0">
             <MagazinePdfCoverLazy
               pdfUrl={issue.pdfUrl}
-              fallbackSrc={issue.coverImage}
+              coverImage={issue.coverImage}
               alt={`Vol.${issue.volume} cover`}
               sizes="320px"
             />

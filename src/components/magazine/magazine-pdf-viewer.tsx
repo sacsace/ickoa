@@ -270,9 +270,9 @@ export function MagazinePdfViewer({
 
       <div
         ref={viewerRef}
-        className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-auto px-4 py-4"
       >
-        <div className="w-full max-w-5xl">
+        <div className="w-full">
           {loading && !error && (
             <div className="flex flex-col items-center justify-center gap-3 py-24 text-muted-foreground">
               <Loader2 className="h-8 w-8 animate-spin text-brand" />
@@ -308,7 +308,7 @@ export function MagazinePdfViewer({
                 pageNumber={page}
                 width={pageWidth}
                 onLoadSuccess={onPageLoadSuccess}
-                className="mx-auto shadow-xl shadow-black/10"
+                className="mx-auto w-fit shadow-xl shadow-black/10"
                 renderTextLayer
                 renderAnnotationLayer
               />
