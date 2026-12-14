@@ -1,5 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { HOME_CACHE_TAG } from "@/lib/home-cache";
 import { prisma } from "@/lib/prisma";
 import { adminHasRole } from "@/lib/session-kind";
 
@@ -28,5 +30,6 @@ export async function POST(request: Request) {
 
   const body = await request.json();
   const news = await prisma.news.create({ data: body });
+  revalidateTag(HOME_CACHE_TAG, { expire: 0 });
   return NextResponse.json(news, { status: 201 });
 }

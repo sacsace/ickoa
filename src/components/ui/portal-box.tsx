@@ -21,7 +21,7 @@ export function PortalBox({
       <div className="portal-box-title shrink-0">
         <h2>{title}</h2>
         {href ? (
-          <Link href={href} className="portal-more">
+          <Link href={href} className="portal-more" aria-label={`${title} ${moreLabel}`}>
             {moreLabel}
           </Link>
         ) : null}

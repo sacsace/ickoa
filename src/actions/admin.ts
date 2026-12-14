@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import { magazineMeta } from "@/data/dynamic-korean";
 import { auth } from "@/lib/auth";
 import { parseEventDate } from "@/lib/event-time";
 import { revalidateHome } from "@/lib/home-cache";
+import { newsSections, NOTICE_CATEGORY } from "@/lib/news-type";
 import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
@@ -28,77 +30,56 @@ async function requireAdmin(roles: Role[]) {
   return { ...session!, user: { ...session!.user, ...admin, id: admin.id } };
 }
 
-export async function createNews(data: {
+type NewsInput = {
   title: string;
   content: string;
-  category: string;
   region: string;
   image?: string;
-}) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+} & ({ type: "notice" } | { type?: "news"; category: string });
+
+function newsData(data: NewsInput) {
   const title = data.title.trim();
   const content = data.content.trim();
   if (!title || !content) throw new Error("제목과 내용을 입력해 주세요.");
 
-  const news = await prisma.news.create({
-    data: {
-      title,
-      content,
-      category: data.category.trim() || "일반",
-      region: data.region.trim() || "Chennai",
-      image: newsCoverImage({ image: data.image, content }) ?? null,
-    },
-  });
+  return {
+    title,
+    content,
+    category: data.type === "notice" ? NOTICE_CATEGORY : data.category.trim() || "일반",
+    region: data.region.trim() || "Chennai",
+    image: newsCoverImage({ image: data.image, content }) ?? null,
+  };
+}
+
+function revalidateNews(id?: string) {
+  revalidateHome();
   revalidatePath("/news");
-  revalidatePath("/");
-  revalidatePath("/admin/news");
+  revalidatePath("/admin");
+  for (const { href } of Object.values(newsSections)) {
+    revalidatePath(href);
+    if (id) revalidatePath(`${href}/${id}`);
+  }
+  if (id) revalidatePath(`/news/${id}`);
+}
+
+export async function createNews(data: NewsInput) {
+  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const news = await prisma.news.create({ data: newsData(data) });
+  revalidateNews();
   return news;
 }
 
-export async function updateNews(
-  id: string,
-  data: {
-    title: string;
-    content: string;
-    category: string;
-    region: string;
-    image?: string;
-  },
-) {
+export async function updateNews(id: string, data: NewsInput) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const existing = await prisma.news.findUnique({ where: { id } });
-  if (!existing) throw new Error("Not found");
-
-  const title = data.title.trim();
-  const content = data.content.trim();
-  if (!title || !content) throw new Error("제목과 내용을 입력해 주세요.");
-
-  const news = await prisma.news.update({
-    where: { id },
-    data: {
-      title,
-      content,
-      category: data.category.trim() || "일반",
-      region: data.region.trim() || "Chennai",
-      image: newsCoverImage({ image: data.image, content }) ?? null,
-    },
-  });
-  revalidatePath("/news");
-  revalidatePath("/");
-  revalidatePath("/admin/news");
-  revalidatePath(`/admin/news/${id}`);
-  revalidatePath(`/news/${id}`);
+  const news = await prisma.news.update({ where: { id }, data: newsData(data) });
+  revalidateNews(id);
   return news;
 }
 
 export async function deleteNews(id: string) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
   await prisma.news.delete({ where: { id } });
-  revalidatePath("/news");
-  revalidatePath("/");
-  revalidatePath("/admin/news");
-  revalidatePath(`/admin/news/${id}`);
-  revalidatePath(`/news/${id}`);
+  revalidateNews(id);
 }
 
 function normalizeEventMapsUrl(value?: string) {
@@ -1079,7 +1060,7 @@ export async function createMagazineIssue(formData: FormData) {
 
   const volume = parseInt(String(formData.get("volume")), 10);
   const publishedAt = String(formData.get("publishedAt") ?? "").trim();
-  const title = String(formData.get("title") ?? "다이나믹 코리안").trim();
+  const title = String(formData.get("title") ?? "").trim() || magazineMeta.nameKo;
   const subtitle = String(formData.get("subtitle") ?? "재인도 첸나이 한인회보").trim();
   const editorNote = String(formData.get("editorNote") ?? "").trim() || null;
   const pdfFile = formData.get("pdf") as File | null;

@@ -8,6 +8,7 @@ import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { AdminFileUpload } from "@/components/admin/admin-file-upload";
 import { Button } from "@/components/ui/button";
 import { createMagazineIssue } from "@/actions/admin";
+import { magazineMeta } from "@/data/dynamic-korean";
 
 export function AdminMagazineForm() {
   const router = useRouter();
@@ -16,7 +17,7 @@ export function AdminMagazineForm() {
   const [form, setForm] = useState({
     volume: "",
     publishedAt: "",
-    title: "다이나믹 코리안",
+    title: magazineMeta.nameKo,
     subtitle: "재인도 첸나이 한인회보",
     editorNote: "",
     coverUrl: "",

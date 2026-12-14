@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import {
+  magazineMeta,
   magazineIssues as staticIssues,
   type MagazineIssue,
 } from "@/data/dynamic-korean";
@@ -11,7 +12,8 @@ function mergeWithStaticContent(db: DbIssue): MagazineIssue {
   return {
     id: db.slug,
     volume: db.volume,
-    title: db.title,
+    // 기존 회보의 기본 제목만 새 명칭으로 표시하고 특집호 제목은 유지한다.
+    title: /^(?:다이나믹 코리안|dynamic korean|한인회보)$/i.test(db.title.trim()) ? magazineMeta.nameKo : db.title,
     subtitle: db.subtitle,
     publishedAt: db.publishedAt,
     coverImage: db.coverImage,

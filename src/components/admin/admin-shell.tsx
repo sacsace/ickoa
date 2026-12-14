@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
+import { newsSections } from "@/lib/news-type";
 import { getAdminUser, isAdminSession } from "@/lib/session-kind";
 import { signOutAdmin } from "@/lib/portal-signout";
 
@@ -27,6 +28,10 @@ const sections: NavSection[] = [
     ],
   },
   {
+    title: "한인회",
+    items: [{ href: "/admin/about", label: "소개 관리" }],
+  },
+  {
     title: "메인 화면",
     items: [
       { href: "/admin/hero", label: "히어로 슬라이드" },
@@ -40,7 +45,8 @@ const sections: NavSection[] = [
   {
     title: "소식·행사",
     items: [
-      { href: "/admin/news", label: "뉴스" },
+      newsSections.notice,
+      newsSections.news,
       { href: "/admin/events", label: "이벤트" },
       { href: "/admin/magazine", label: "한인회보" },
     ],
@@ -48,10 +54,6 @@ const sections: NavSection[] = [
   {
     title: "생활 가이드",
     items: [{ href: "/admin/guides", label: "가이드" }],
-  },
-  {
-    title: "한인회",
-    items: [{ href: "/admin/about", label: "소개 관리" }],
   },
   {
     title: "한인 기업",
@@ -149,7 +151,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const activeHref = resolveActiveHref(pathname, FLAT_NAV_HREFS);
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-background">
+    <div className="admin-shell flex h-svh flex-col overflow-hidden bg-background text-foreground [color-scheme:light]">
       <header
         className="z-20 shrink-0 border-b border-[#152536]"
         style={{ backgroundColor: "#1b2f44", color: "#ffffff" }}

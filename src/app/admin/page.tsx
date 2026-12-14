@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { newsFilter, newsSections } from "@/lib/news-type";
 import { getTodayVisitorCount } from "@/lib/analytics-data";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 
@@ -8,9 +9,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const session = await auth();
-  const [news, events, posts, magazines, heroSlides, donations, galleryAlbums, reports, visitorsToday] =
+  const [notices, news, events, posts, magazines, heroSlides, donations, galleryAlbums, reports, visitorsToday] =
     await Promise.all([
-      prisma.news.count(),
+      prisma.news.count({ where: newsFilter("notice") }),
+      prisma.news.count({ where: newsFilter("news") }),
       prisma.event.count(),
       prisma.post.count(),
       prisma.magazineIssue.count(),
@@ -22,7 +24,8 @@ export default async function AdminPage() {
     ]);
 
   const stats = [
-    { label: "뉴스", value: news, href: "/admin/news" },
+    { ...newsSections.notice, value: notices },
+    { ...newsSections.news, value: news },
     { label: "이벤트", value: events, href: "/admin/events" },
     { label: "갤러리", value: galleryAlbums, href: "/admin/gallery" },
     { label: "한인회보", value: magazines, href: "/admin/magazine" },

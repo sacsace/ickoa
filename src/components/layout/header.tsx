@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Menu, X, Globe, ChevronDown, Search } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useLocale } from "@/components/providers/locale-provider";
+import { MenuLink } from "@/components/layout/menu-link";
 import { LogoWithText } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,12 @@ import {
 
 export function Header() {
   const pathname = usePathname();
+  const activeKey = mainNavigation.find((item) =>
+    [item, ...item.children].some(({ href }) => {
+      const path = href.split("?")[0];
+      return pathname === path || pathname.startsWith(`${path}/`);
+    }),
+  )?.key;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -70,7 +77,7 @@ export function Header() {
       onMouseLeave={() => setMegaOpen(false)}
     >
       {/* Utility bar */}
-      <div className="hidden border-b border-border bg-[#fafafa] md:block">
+      <div className="hidden border-b border-border bg-muted/30 lg:block">
         <div className="mx-auto flex h-8 max-w-[1356px] items-center justify-end gap-3 px-4 text-[12px] text-muted-foreground">
           <button
             onClick={() => setLocale(locale === "ko" ? "en" : "ko")}
@@ -79,9 +86,9 @@ export function Header() {
             <Globe className="h-3 w-3" />
             {locale === "ko" ? "EN" : "KO"}
           </button>
-          <Link href="/donate" className="hover:text-brand">
+          <MenuLink href="/donate" className="hover:text-brand">
             {t.nav.donate}
-          </Link>
+          </MenuLink>
           <Link href="/admin/login" className="hover:text-brand">
             {t.nav.adminPage}
           </Link>
@@ -101,7 +108,7 @@ export function Header() {
           className="hidden w-full max-w-[360px] shrink-0 md:flex"
           role="search"
         >
-          <div className="flex w-full overflow-hidden rounded-[3px] border border-border bg-white focus-within:border-brand">
+          <div className="flex w-full overflow-hidden rounded-[3px] border border-border bg-background focus-within:border-brand">
             <input
               name="q"
               type="search"
@@ -119,7 +126,7 @@ export function Header() {
           </div>
         </form>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <button
             onClick={() => setLocale(locale === "ko" ? "en" : "ko")}
             className="flex h-9 w-9 items-center justify-center text-muted-foreground"
@@ -138,17 +145,18 @@ export function Header() {
       </div>
 
       {/* GNB — 로그인/가입은 메뉴 라인 오른쪽 끝 */}
-      <div className="hidden border-t border-border md:block">
+      <div className="hidden border-t border-border lg:block">
         <nav className="mx-auto flex h-11 max-w-[1356px] items-center gap-0.5 px-2">
           {mainNavigation.map((item) => {
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = activeKey === item.key;
             return (
               <Link
                 key={item.key}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn("site-nav-link", active && "is-active")}
                 onMouseEnter={() => setMegaOpen(true)}
+                onClick={() => setMegaOpen(false)}
               >
                 {getNavLabel(item, locale)}
               </Link>
@@ -188,7 +196,7 @@ export function Header() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.12 }}
-                      className="absolute right-0 top-full z-50 mt-1 min-w-[168px] overflow-hidden rounded-lg border border-border bg-white py-1 shadow-md"
+                      className="absolute right-0 top-full z-50 mt-1 min-w-[168px] overflow-hidden rounded-lg border border-border bg-card py-1 shadow-md"
                     >
                       <Link
                         role="menuitem"
@@ -220,7 +228,7 @@ export function Header() {
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex h-8 items-center rounded-lg border border-border bg-white px-3.5 text-[12px] font-semibold text-foreground hover:bg-muted"
+                  className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3.5 text-[12px] font-semibold text-foreground hover:bg-muted"
                 >
                   {t.nav.join}
                 </Link>
@@ -245,7 +253,7 @@ export function Header() {
                 <div key={item.key} className="min-w-0 flex-1">
                   <Link
                     href={item.href}
-                    className="block truncate text-[13px] font-bold hover:text-brand xl:text-sm"
+                    className="block text-[13px] font-bold [overflow-wrap:anywhere] hover:text-brand xl:text-sm"
                     onClick={() => setMegaOpen(false)}
                   >
                     {getNavLabel(item, locale)}
@@ -253,13 +261,13 @@ export function Header() {
                   <ul className="mt-2 space-y-1.5">
                     {item.children.map((child) => (
                       <li key={child.id}>
-                        <Link
+                        <MenuLink
                           href={child.href}
                           className="block text-[12px] leading-snug text-muted-foreground hover:text-brand xl:text-[13px]"
                           onClick={() => setMegaOpen(false)}
                         >
                           {getNavChildLabel(child, locale)}
-                        </Link>
+                        </MenuLink>
                       </li>
                     ))}
                   </ul>
@@ -276,7 +284,7 @@ export function Header() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden border-t border-border bg-white lg:hidden"
+            className="overflow-hidden border-t border-border bg-card lg:hidden"
           >
             <nav className="max-h-[calc(100svh-8rem)] overflow-y-auto px-4 py-3">
               {mainNavigation.map((item) => {
@@ -287,13 +295,16 @@ export function Header() {
                       <Link
                         href={item.href}
                         onClick={() => setMobileOpen(false)}
-                        className="flex-1 py-3 text-sm font-bold"
+                        aria-current={activeKey === item.key ? "page" : undefined}
+                        className="flex-1 py-3 text-sm font-bold aria-[current=page]:text-brand"
                       >
                         {getNavLabel(item, locale)}
                       </Link>
                       {item.children.length > 0 && (
                         <button
                           type="button"
+                          aria-expanded={expanded}
+                          aria-label={getNavLabel(item, locale)}
                           onClick={() =>
                             setMobileExpanded(expanded ? null : item.key)
                           }
@@ -312,13 +323,13 @@ export function Header() {
                       <ul className="space-y-1 pb-3 pl-2">
                         {item.children.map((child) => (
                           <li key={child.id}>
-                            <Link
+                            <MenuLink
                               href={child.href}
                               onClick={() => setMobileOpen(false)}
                               className="block px-2 py-2 text-[13px] text-muted-foreground"
                             >
                               {getNavChildLabel(child, locale)}
-                            </Link>
+                            </MenuLink>
                           </li>
                         ))}
                       </ul>
@@ -327,11 +338,13 @@ export function Header() {
                 );
               })}
               <div className="mt-3 grid grid-cols-2 gap-2 pb-2">
-                <Link href="/donate" onClick={() => setMobileOpen(false)}>
-                  <Button variant="outline" className="w-full">
-                    {t.nav.donate}
-                  </Button>
-                </Link>
+                <MenuLink
+                  href="/donate"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex h-9 items-center justify-center rounded-[3px] border border-border text-sm font-semibold hover:bg-muted"
+                >
+                  {t.nav.donate}
+                </MenuLink>
                 {portalUser ? (
                   <>
                     <Link href="/account" onClick={() => setMobileOpen(false)}>

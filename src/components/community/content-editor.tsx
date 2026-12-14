@@ -1,21 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
-  List,
-  ListOrdered,
-  Link2,
-  Heading2,
-  Quote,
-  Undo2,
-  Redo2,
-  RemoveFormatting,
-  ImageIcon,
-} from "lucide-react";
+import { EditorToolbar } from "@/components/community/editor-toolbar";
 import { cn } from "@/lib/utils";
 import { sanitizePostHtml } from "@/lib/sanitize-html";
 
@@ -29,20 +15,25 @@ type ContentEditorProps = {
   minHeight?: number;
 };
 
-type Tool = {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  command?: string;
-  value?: string;
-  action?: "link" | "image";
-};
+const IMAGE_SIZE_PRESETS = [25, 50, 75, 100];
+const MIN_IMAGE_WIDTH = 10;
 
-const IMAGE_SIZE_PRESETS = [
-  { label: "25%", width: "25%" },
-  { label: "50%", width: "50%" },
-  { label: "75%", width: "75%" },
-  { label: "100%", width: "100%" },
-] as const;
+function imageContainerWidth(img: HTMLImageElement) {
+  let parent = img.parentElement;
+  while (parent && !parent.clientWidth) parent = parent.parentElement;
+  if (!parent) return 1;
+  const css = getComputedStyle(parent);
+  const width = parent.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  return Math.max(1, width);
+}
+
+function imageWidthPercent(img: HTMLImageElement) {
+  const width = img.style.width;
+  const percent = width.endsWith("%")
+    ? parseFloat(width)
+    : (img.getBoundingClientRect().width / imageContainerWidth(img)) * 100;
+  return Math.min(100, Math.max(MIN_IMAGE_WIDTH, Math.round(percent)));
+}
 
 export function ContentEditor({
   value,
@@ -53,12 +44,15 @@ export function ContentEditor({
   minHeight = 280,
 }: ContentEditorProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const lastRange = useRef<Range | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const synced = useRef(false);
-  const selectedImgRef = useRef<HTMLImageElement | null>(null);
+  const resizeDrag = useRef<{ pointerId: number; x: number; width: number; container: number } | null>(null);
+  const imageCount = value.match(/<img\b/gi)?.length ?? 0;
   const [uploading, setUploading] = useState(false);
   const [selectedImg, setSelectedImg] = useState<HTMLImageElement | null>(null);
-  const [imgWidthLabel, setImgWidthLabel] = useState("100%");
+  const [imageNumber, setImageNumber] = useState(0);
+  const [imgWidth, setImgWidth] = useState(100);
   const [handlePos, setHandlePos] = useState<{ top: number; left: number } | null>(
     null,
   );
@@ -70,155 +64,173 @@ export function ContentEditor({
   }, [value]);
 
   useEffect(() => {
-    selectedImgRef.current = selectedImg;
-  }, [selectedImg]);
-
-  function updateHandlePos(img: HTMLImageElement | null) {
-    const editor = ref.current;
-    if (!img || !editor) {
-      setHandlePos(null);
-      return;
+    function rememberSelection() {
+      const selection = window.getSelection();
+      if (!selection?.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      if (ref.current?.contains(range.commonAncestorContainer)) {
+        lastRange.current = range.cloneRange();
+      }
     }
-    const wrap = editor.parentElement;
-    if (!wrap) {
-      setHandlePos(null);
-      return;
-    }
-    const imgRect = img.getBoundingClientRect();
-    const wrapRect = wrap.getBoundingClientRect();
-    setHandlePos({
-      top: imgRect.bottom - wrapRect.top + wrap.scrollTop - 8,
-      left: imgRect.right - wrapRect.left + wrap.scrollLeft - 8,
-    });
-  }
+    document.addEventListener("selectionchange", rememberSelection);
+    return () => document.removeEventListener("selectionchange", rememberSelection);
+  }, []);
 
   useEffect(() => {
-    updateHandlePos(selectedImg);
-    if (!selectedImg || !ref.current) return;
     const editor = ref.current;
-    const onScrollOrResize = () => updateHandlePos(selectedImgRef.current);
-    editor.addEventListener("scroll", onScrollOrResize);
-    window.addEventListener("resize", onScrollOrResize);
+    const wrap = editor?.parentElement;
+    if (!selectedImg || !editor || !wrap) return;
+    const img = selectedImg;
+    img.classList.add("is-selected");
+
+    function updateHandle() {
+      if (!wrap || !editor?.contains(img)) return;
+      const rect = img.getBoundingClientRect();
+      const bounds = wrap.getBoundingClientRect();
+      setHandlePos({
+        top: rect.bottom - bounds.top,
+        left: (img.style.marginLeft === "auto" && img.style.marginRight !== "auto"
+          ? rect.left : rect.right) - bounds.left,
+      });
+    }
+
+    function clearIfOutside(e: MouseEvent) {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest("[data-image-resize-ui]")) return;
+      if (target instanceof HTMLImageElement && editor?.contains(target)) return;
+      setSelectedImg(null);
+    }
+
+    // Loading an image or wrapping text above it can move the handle.
+    const observer = new ResizeObserver(updateHandle);
+    const styles = new MutationObserver(updateHandle);
+    styles.observe(img, { attributes: true, attributeFilter: ["style"] });
+    observer.observe(img);
+    observer.observe(editor);
+    editor.addEventListener("scroll", updateHandle);
+    document.addEventListener("click", clearIfOutside);
     return () => {
-      editor.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
+      img.classList.remove("is-selected");
+      observer.disconnect();
+      styles.disconnect();
+      editor.removeEventListener("scroll", updateHandle);
+      document.removeEventListener("click", clearIfOutside);
     };
   }, [selectedImg]);
 
-  useEffect(() => {
-    function clearIfOutside(e: MouseEvent) {
-      const img = selectedImgRef.current;
-      if (!img) return;
-      const target = e.target as Node | null;
-      if (target && (img === target || img.contains(target))) return;
-      if (
-        target instanceof Element &&
-        target.closest("[data-image-resize-ui]")
-      ) {
-        return;
-      }
-      img.classList.remove("is-selected");
-      setSelectedImg(null);
-      setHandlePos(null);
-    }
-    document.addEventListener("mousedown", clearIfOutside);
-    return () => document.removeEventListener("mousedown", clearIfOutside);
-  }, []);
-
   function emitChange() {
     if (!ref.current) return;
-    const clone = ref.current.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll("img.is-selected").forEach((el) => {
-      el.classList.remove("is-selected");
-    });
-    onChange(sanitizePostHtml(clone.innerHTML));
+    if (selectedImg && !ref.current.contains(selectedImg)) setSelectedImg(null);
+    onChange(sanitizePostHtml(ref.current.innerHTML));
+  }
+
+  function focusEditor() {
+    const editor = ref.current;
+    if (!editor) return;
+    const range = lastRange.current;
+    editor.focus({ preventScroll: true });
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
   }
 
   function run(command: string, commandValue?: string) {
-    ref.current?.focus();
-    document.execCommand(command, false, commandValue);
+    if (command === "image") {
+      fileRef.current?.click();
+      return;
+    }
+    if (command === "createLink") {
+      const url = window.prompt("링크 URL을 입력하세요", "https://")?.trim();
+      if (!url) return;
+      commandValue = url;
+    }
+    if (selectedImg && command.startsWith("justify")) {
+      const img = ref.current?.querySelector<HTMLImageElement>("img.is-selected");
+      if (!img) return;
+      img.style.marginLeft = command === "justifyLeft" ? "0px" : "auto";
+      img.style.marginRight = command === "justifyRight" ? "0px" : "auto";
+      emitChange();
+      return;
+    }
+    focusEditor();
+    const css = ["fontSize", "foreColor", "hiliteColor", "indent", "outdent"].includes(command)
+      || command.startsWith("justify");
+    if (css) document.execCommand("styleWithCSS", false, "true");
+    try {
+      document.execCommand(command, false, commandValue);
+    } finally {
+      if (css) document.execCommand("styleWithCSS", false, "false");
+    }
     emitChange();
   }
 
-  function insertLink() {
-    const url = window.prompt("링크 URL을 입력하세요", "https://");
-    if (!url) return;
-    run("createLink", url);
-  }
-
   function selectImage(img: HTMLImageElement) {
-    ref.current
-      ?.querySelectorAll("img.is-selected")
-      .forEach((el) => el.classList.remove("is-selected"));
-    img.classList.add("is-selected");
+    const editor = ref.current;
+    if (!editor || !editor.contains(img) || img === selectedImg) return;
+    setHandlePos(null);
     setSelectedImg(img);
-    const width = img.style.width || "100%";
-    setImgWidthLabel(width);
+    setImageNumber(Array.from(editor.querySelectorAll("img")).indexOf(img) + 1);
+    setImgWidth(imageWidthPercent(img));
   }
 
-  function applyImageWidth(width: string) {
-    const img = selectedImgRef.current;
-    if (!img) return;
-    img.style.width = width;
+  function applyImageWidth(percent: number, commit = true) {
+    const img = ref.current?.querySelector<HTMLImageElement>("img.is-selected");
+    if (!img || img !== selectedImg) return;
+    const width = Math.min(100, Math.max(MIN_IMAGE_WIDTH, Math.round(percent)));
+    img.style.width = `${width}%`;
     img.style.maxWidth = "100%";
     img.style.height = "auto";
     img.removeAttribute("width");
     img.removeAttribute("height");
-    setImgWidthLabel(width);
-    emitChange();
-    requestAnimationFrame(() => updateHandlePos(img));
+    setImgWidth(width);
+    if (commit) emitChange();
   }
 
-  function startImageResize(e: React.MouseEvent) {
+  function startImageResize(e: React.PointerEvent<HTMLSpanElement>) {
+    if (!selectedImg || !e.isPrimary || e.button !== 0) return;
     e.preventDefault();
-    e.stopPropagation();
-    const target = selectedImgRef.current;
-    const editor = ref.current;
-    if (!target || !editor) return;
-    const imgEl: HTMLImageElement = target;
-    const startX = e.clientX;
-    const startWidth = imgEl.getBoundingClientRect().width;
-    const editorWidth = editor.clientWidth || 1;
-
-    const onMove = (ev: MouseEvent) => {
-      const delta = ev.clientX - startX;
-      const nextPx = Math.max(80, startWidth + delta);
-      const pct = Math.min(
-        100,
-        Math.max(10, Math.round((nextPx / editorWidth) * 100)),
-      );
-      imgEl.style.width = `${pct}%`;
-      imgEl.style.maxWidth = "100%";
-      imgEl.style.height = "auto";
-      setImgWidthLabel(`${pct}%`);
-      updateHandlePos(imgEl);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const centered = selectedImg.style.marginLeft === "auto" && selectedImg.style.marginRight === "auto";
+    const direction = centered ? 2 : selectedImg.style.marginLeft === "auto" ? -1 : 1;
+    resizeDrag.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      width: imageWidthPercent(selectedImg),
+      container: imageContainerWidth(selectedImg) / direction,
     };
+  }
 
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      emitChange();
-      updateHandlePos(imgEl);
-    };
+  function moveImageResize(e: React.PointerEvent<HTMLSpanElement>) {
+    const drag = resizeDrag.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    applyImageWidth(drag.width + ((e.clientX - drag.x) / drag.container) * 100, false);
+  }
 
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
+  function finishImageResize(e: React.PointerEvent<HTMLSpanElement>) {
+    if (resizeDrag.current?.pointerId !== e.pointerId) return;
+    resizeDrag.current = null;
+    emitChange();
   }
 
   function insertImageHtml(url: string, alt = "이미지") {
-    ref.current?.focus();
-    const safeAlt = alt.replace(/"/g, "");
-    document.execCommand(
-      "insertHTML",
-      false,
-      `<p><img src="${url}" alt="${safeAlt}" style="width: 100%; max-width: 100%; height: auto;" /></p><p><br></p>`,
-    );
+    const editor = ref.current;
+    if (!editor) return;
+    focusEditor();
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = alt;
+    img.style.cssText = "width: 100%; max-width: 100%; height: auto;";
+    img.dataset.editorInsert = "true";
+    document.execCommand("insertHTML", false, `<p>${img.outerHTML}</p><p><br></p>`);
+    const inserted = editor.querySelector<HTMLImageElement>("img[data-editor-insert]");
+    if (inserted) {
+      delete inserted.dataset.editorInsert;
+      selectImage(inserted);
+    }
     emitChange();
-    requestAnimationFrame(() => {
-      const imgs = ref.current?.querySelectorAll("img");
-      const last = imgs?.[imgs.length - 1] as HTMLImageElement | undefined;
-      if (last) selectImage(last);
-    });
   }
 
   async function uploadImageFile(file: File) {
@@ -249,10 +261,6 @@ export function ContentEditor({
     }
   }
 
-  function pickImage() {
-    fileRef.current?.click();
-  }
-
   async function onPaste(e: React.ClipboardEvent<HTMLDivElement>) {
     const items = Array.from(e.clipboardData?.items ?? []);
     const imageItem = items.find((item) => item.type.startsWith("image/"));
@@ -280,30 +288,11 @@ export function ContentEditor({
     }
   }
 
-  const tools: (Tool | "sep")[] = [
-    { label: "굵게", icon: Bold, command: "bold" },
-    { label: "기울임", icon: Italic, command: "italic" },
-    { label: "밑줄", icon: Underline, command: "underline" },
-    { label: "취소선", icon: Strikethrough, command: "strikeThrough" },
-    "sep",
-    { label: "제목", icon: Heading2, command: "formatBlock", value: "h2" },
-    { label: "인용", icon: Quote, command: "formatBlock", value: "blockquote" },
-    "sep",
-    { label: "글머리", icon: List, command: "insertUnorderedList" },
-    { label: "번호", icon: ListOrdered, command: "insertOrderedList" },
-    { label: "링크", icon: Link2, action: "link" },
-    { label: "이미지", icon: ImageIcon, action: "image" },
-    "sep",
-    { label: "실행 취소", icon: Undo2, command: "undo" },
-    { label: "다시 실행", icon: Redo2, command: "redo" },
-    { label: "서식 제거", icon: RemoveFormatting, command: "removeFormat" },
-  ];
-
   const editorChrome =
-    "[&_a]:text-brand [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_img]:relative [&_img]:my-3 [&_img]:h-auto [&_img]:max-w-full [&_img]:cursor-pointer [&_img]:rounded-lg [&_img.is-selected]:outline [&_img.is-selected]:outline-2 [&_img.is-selected]:outline-brand [&_img.is-selected]:outline-offset-2 [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5";
+    "[&_a]:text-brand [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mb-1 [&_h3]:text-base [&_h3]:font-semibold [&_img]:relative [&_img]:my-3 [&_img]:h-auto [&_img]:max-w-full [&_img]:cursor-pointer [&_img]:rounded-lg [&_img.is-selected]:outline [&_img.is-selected]:outline-2 [&_img.is-selected]:outline-brand [&_img.is-selected]:outline-offset-2 [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5";
 
   return (
-    <div className={cn("border border-border bg-white", className)}>
+    <div className={cn("border border-border bg-card", className)}>
       <input
         ref={fileRef}
         type="file"
@@ -314,76 +303,76 @@ export function ContentEditor({
           if (file) void uploadImageFile(file);
         }}
       />
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 px-1.5 py-1">
-        {tools.map((tool, i) => {
-          if (tool === "sep") {
-            return (
-              <span
-                key={`sep-${i}`}
-                className="mx-1 h-5 w-px shrink-0 bg-border"
-                aria-hidden
-              />
-            );
-          }
-          const Icon = tool.icon;
-          const disabled = uploading && tool.label === "이미지";
-          return (
-            <button
-              key={tool.label}
-              type="button"
-              title={tool.label}
-              aria-label={tool.label}
-              disabled={disabled}
-              className="inline-flex h-8 w-8 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                if (disabled) return;
-                if (tool.action === "link") insertLink();
-                else if (tool.action === "image") pickImage();
-                else if (tool.command) run(tool.command, tool.value);
+      <div className="sticky top-[73px] z-30 bg-card lg:top-[151px] [.admin-shell_&]:top-0">
+        <EditorToolbar run={run} uploading={uploading} imageSelected={!!selectedImg} />
+        {imageCount > 0 && (
+          <div
+            data-image-resize-ui
+            role="group"
+            aria-label="이미지 크기 조절"
+            className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 text-xs"
+          >
+            <span className="font-semibold">이미지 크기</span>
+            <select
+              aria-label="크기를 조절할 이미지"
+              className="h-8 rounded border border-border bg-background px-1"
+              value={selectedImg ? imageNumber : 0}
+              onChange={(e) => {
+                const img = ref.current?.querySelectorAll("img")[Number(e.target.value) - 1];
+                if (img) selectImage(img);
+                else setSelectedImg(null);
               }}
             >
-              <Icon className="h-4 w-4" />
-            </button>
-          );
-        })}
-        {uploading ? (
-          <span className="ml-2 text-xs text-muted-foreground">업로드 중...</span>
-        ) : null}
-      </div>
-
-      {selectedImg ? (
-        <div
-          data-image-resize-ui
-          className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-3 py-2"
-        >
-          <span className="text-xs text-muted-foreground">이미지 크기</span>
-          <div className="flex flex-wrap gap-1">
-            {IMAGE_SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset.width}
-                type="button"
-                className={cn(
-                  "h-7 rounded border px-2 text-xs",
-                  imgWidthLabel === preset.width
-                    ? "border-brand bg-brand text-white"
-                    : "border-border bg-white text-foreground hover:bg-muted",
-                )}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  applyImageWidth(preset.width);
-                }}
-              >
-                {preset.label}
-              </button>
-            ))}
+              <option value={0}>이미지 선택</option>
+              {Array.from({ length: imageCount }, (_, i) => (
+                <option key={i} value={i + 1}>이미지 {i + 1}</option>
+              ))}
+            </select>
+            {selectedImg ? (
+              <>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    aria-label="이미지 너비"
+                    aria-valuetext={`${imgWidth}%`}
+                    min={MIN_IMAGE_WIDTH}
+                    max={100}
+                    value={imgWidth}
+                    onChange={(e) => applyImageWidth(e.target.valueAsNumber)}
+                    className="h-8 w-32 cursor-pointer accent-brand"
+                  />
+                  <span className="w-10 font-semibold tabular-nums">{imgWidth}%</span>
+                </label>
+                <div className="flex gap-1">
+                  {IMAGE_SIZE_PRESETS.map((percent) => (
+                    <button
+                      key={percent}
+                      type="button"
+                      aria-pressed={imgWidth === percent}
+                      className={cn(
+                        "h-8 rounded border px-2",
+                        imgWidth === percent
+                          ? "border-brand bg-brand text-white"
+                          : "border-border bg-card text-foreground hover:bg-muted",
+                      )}
+                      onClick={() => applyImageWidth(percent)}
+                    >
+                      {percent}%
+                    </button>
+                  ))}
+                </div>
+                <span className="hidden text-muted-foreground xl:inline">
+                  이미지 모서리를 끌어 조절할 수도 있습니다.
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                본문에서 크기를 조절할 이미지를 클릭하세요.
+              </span>
+            )}
           </div>
-          <span className="text-xs text-muted-foreground">
-            현재 {imgWidthLabel} · 모서리를 드래그해도 됩니다
-          </span>
-        </div>
-      ) : null}
-
+        )}
+      </div>
       <div className="relative w-full" style={{ minHeight }}>
         {!value || value === "<br>" || value === "<p><br></p>" ? (
           <span className="pointer-events-none absolute left-3 top-3 z-10 text-sm text-muted-foreground">
@@ -415,14 +404,15 @@ export function ContentEditor({
           onDrop={onDrop}
         />
         {selectedImg && handlePos ? (
-          <button
-            type="button"
+          <span
             data-image-resize-ui
-            aria-label="이미지 크기 조절"
+            aria-hidden="true"
             title="드래그하여 크기 조절"
-            className="absolute z-20 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-2 border-white bg-brand shadow"
+            className="absolute z-20 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none select-none rounded-md border-2 border-white bg-brand shadow"
             style={{ top: handlePos.top, left: handlePos.left }}
-            onMouseDown={startImageResize}
+            onPointerDown={startImageResize}
+            onPointerMove={moveImageResize}
+            onLostPointerCapture={finishImageResize}
           />
         ) : null}
       </div>

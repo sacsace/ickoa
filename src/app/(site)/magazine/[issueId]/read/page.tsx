@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { MagazinePdfViewerLazy } from "@/components/magazine/magazine-pdf-viewer-lazy";
+import { magazineMeta } from "@/data/dynamic-korean";
 import { getMagazineIssue } from "@/lib/magazine-data";
 import { createMetadata } from "@/lib/seo";
 
@@ -17,7 +18,7 @@ export async function generateMetadata({
   }
   return createMetadata({
     title: `Vol.${issue.volume} PDF`,
-    description: `${issue.subtitle} — DYNAMIC KOREAN 웹 PDF 뷰어`,
+    description: `${issue.subtitle} — ${magazineMeta.nameKo} 웹 PDF 뷰어`,
     path: `/magazine/${issueId}/read`,
     image: issue.coverImage,
     noIndex: true,
@@ -42,7 +43,7 @@ export default async function MagazineReadPage({
   return (
     <MagazinePdfViewerLazy
       file={issue.pdfUrl}
-      title={`DYNAMIC KOREAN · Vol.${issue.volume}`}
+      title={`${magazineMeta.nameKo} · Vol.${issue.volume}`}
       backHref={`/magazine/${issueId}`}
       initialPage={Number.isNaN(initialPage) ? 1 : initialPage}
     />

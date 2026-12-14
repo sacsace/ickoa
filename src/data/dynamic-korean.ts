@@ -36,8 +36,8 @@ export type MagazineIssue = {
 };
 
 export const magazineMeta = {
-  name: "DYNAMIC KOREAN",
-  nameKo: "다이나믹 코리안",
+  name: "Dynamic Korean · Chennai Korean Association Newsletter",
+  nameKo: "다이나믹 코리안 첸나이 한인회보",
   publisher: "재인도 첸나이 한인회",
   publisherEn: "Korean Association in Chennai",
   website: "www.ickoa.org",
@@ -51,7 +51,7 @@ export const magazineMeta = {
 export const dynamicKoreanVol16: MagazineIssue = {
   id: "vol-16",
   volume: 16,
-  title: "다이나믹 코리안",
+  title: magazineMeta.nameKo,
   subtitle: "재인도 첸나이 한인회보",
   publishedAt: "2023-12",
   coverImage: "/magazine/dynamic-korean-cover-vol17.png",

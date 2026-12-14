@@ -101,7 +101,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
             aria-modal="true"
             aria-labelledby="site-alert-title"
             aria-describedby="site-alert-desc"
-            className="relative w-full max-w-md border border-border bg-white p-6 shadow-xl"
+            className="relative w-full max-w-md border border-border bg-card p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div

@@ -4,7 +4,7 @@ export const translations = {
   ko: {
     nav: {
       home: "홈",
-      magazine: "다이나믹 코리안",
+      magazine: "한인회보",
       gallery: "갤러리",
       news: "뉴스",
       business: "기업",
@@ -26,7 +26,7 @@ export const translations = {
       description: "첸나이에서 살아가는 한인과 가족, 친구들이 함께하는 공간입니다.",
       ctaJoin: "함께하기",
       ctaCommunity: "커뮤니티 보기",
-      ctaMagazine: "다이나믹 코리안 보기",
+      ctaMagazine: "한인회보 보기",
       ctaGuide: "생활 정보 보기",
       ctaBusiness: "기업 정보 찾기",
     },
@@ -42,7 +42,7 @@ export const translations = {
       seeMore: "더 보기",
     },
     news: {
-      title: "남인도 뉴스",
+      title: "뉴스",
       subtitle: "경제 · 산업 · 정책 · 비자 정보를 한눈에",
       viewAll: "전체 뉴스 보기",
     },
@@ -120,7 +120,7 @@ export const translations = {
   en: {
     nav: {
       gallery: "Gallery",
-      magazine: "Dynamic Korean",
+      magazine: "Newsletter",
       home: "Home",
       news: "News",
       business: "Business",
@@ -142,7 +142,7 @@ export const translations = {
       description: "A place for Koreans, their families, and friends in Chennai to connect.",
       ctaJoin: "Join Us",
       ctaCommunity: "Community",
-      ctaMagazine: "Read Dynamic Korean",
+      ctaMagazine: "Read the Newsletter",
       ctaGuide: "Living Guide",
       ctaBusiness: "Find Businesses",
     },
@@ -158,7 +158,7 @@ export const translations = {
       seeMore: "See more",
     },
     news: {
-      title: "South India News",
+      title: "News",
       subtitle: "Updates on the economy, industry, government policy, and visas",
       viewAll: "View All News",
     },

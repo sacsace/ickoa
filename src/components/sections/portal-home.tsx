@@ -15,13 +15,14 @@ import {
   Info,
 } from "lucide-react";
 import { useLocale } from "@/components/providers/locale-provider";
+import { MenuLink } from "@/components/layout/menu-link";
 import { PortalBox } from "@/components/ui/portal-box";
 import { Button } from "@/components/ui/button";
 import { HeroSlider } from "@/components/sections/hero-slider";
 import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
 import type { HeroSlideData } from "@/data/hero";
 import type { GalleryAlbum } from "@/data/gallery";
-import type { MagazineIssue } from "@/data/dynamic-korean";
+import { magazineMeta, type MagazineIssue } from "@/data/dynamic-korean";
 import { guideCategoryPath, guideDisplayName } from "@/data/guide";
 
 type NewsItem = {
@@ -31,16 +32,6 @@ type NewsItem = {
   region: string;
   image: string | null;
   createdAt: Date | string;
-};
-
-type EventItem = {
-  id: string;
-  title: string;
-  date: Date | string;
-  location: string;
-  image: string | null;
-  maxAttendees: number;
-  _count: { registrations: number };
 };
 
 type Board = {
@@ -81,7 +72,7 @@ const shortcuts = [
 
 export function PortalHome({
   news,
-  events,
+  notices,
   boards,
   clubs,
   guideCategories,
@@ -90,7 +81,7 @@ export function PortalHome({
   galleryAlbums,
 }: {
   news: NewsItem[];
-  events: EventItem[];
+  notices: Pick<NewsItem, "id" | "title" | "createdAt">[];
   boards: Board[];
   clubs: Club[];
   guideCategories: GuideCategory[];
@@ -100,11 +91,12 @@ export function PortalHome({
 }) {
   const { t, locale } = useLocale();
   const isKo = locale === "ko";
+  const magazineTitle = isKo ? magazineMeta.nameKo : magazineMeta.name;
+  const issueTitle = magazine?.title && magazine.title !== magazineMeta.nameKo ? magazine.title : magazineTitle;
   const dateLocale = isKo ? "ko-KR" : "en-IN";
   const timeZone = "Asia/Kolkata";
   const leadNews = news[0];
   const sideNews = news.slice(1, 6);
-  const upcoming = events.slice(0, 5);
   const album = galleryAlbums[0];
 
   return (
@@ -164,21 +156,21 @@ export function PortalHome({
               {shortcuts.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <Link key={item.href} href={item.href} className="portal-shortcut">
+                  <MenuLink key={item.href} href={item.href} className="portal-shortcut">
                     <span className="portal-shortcut-icon">
                       <Icon className="h-4 w-4" />
                     </span>
                     <span className="text-[11px] font-medium leading-tight">{t.nav[item.key]}</span>
-                  </Link>
+                  </MenuLink>
                 );
               })}
             </div>
           </PortalBox>
         </div>
 
-        {/* News + Events */}
+        {/* News + Announcements */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <PortalBox title={t.news.title} href="/news">
+          <PortalBox title={t.news.title} href="/news?type=news">
             {leadNews && (
               <Link
                 href={`/news/${leadNews.id}`}
@@ -233,34 +225,38 @@ export function PortalHome({
             </ul>
           </PortalBox>
 
-          <PortalBox title={t.events.title} href="/events">
-            <ul>
-              {upcoming.map((event) => (
-                <li key={event.id}>
-                  <Link href={`/events/${event.id}`} className="portal-list-item">
-                    <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-[3px] bg-accent text-brand">
-                      <span className="text-[10px] font-semibold leading-none">
-                        {new Date(event.date).toLocaleDateString(dateLocale, { month: "short", timeZone })}
-                      </span>
-                      <span className="text-base font-bold leading-none">
-                        {new Date(event.date).toLocaleDateString(dateLocale, { day: "numeric", timeZone })}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-1 text-[13px] font-bold">{event.title}</p>
-                      <p className="mt-0.5 line-clamp-1 text-[12px] text-muted-foreground">
-                        {event.location}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {event._count.registrations}/{event.maxAttendees}
+          <PortalBox
+            title={isKo ? "공지사항" : "Announcements"}
+            href="/news?type=notice"
+            moreLabel={isKo ? "더보기" : "View all"}
+          >
+            <ul className="divide-y divide-border">
+              {notices.map((notice) => (
+                <li key={notice.id}>
+                  <Link
+                    href={`/news/${notice.id}`}
+                    className="portal-list-item group min-h-12 scroll-mt-44"
+                  >
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[13px] font-medium group-hover:text-brand">
+                      {notice.title}
                     </span>
+                    <time
+                      dateTime={new Date(notice.createdAt).toISOString()}
+                      className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+                    >
+                      {new Date(notice.createdAt).toLocaleDateString(dateLocale, {
+                        timeZone,
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                      })}
+                    </time>
                   </Link>
                 </li>
               ))}
-              {upcoming.length === 0 && (
+              {notices.length === 0 && (
                 <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  {isKo ? "예정된 행사가 없습니다." : "No upcoming events."}
+                  {isKo ? "등록된 공지사항이 없습니다." : "No announcements yet."}
                 </li>
               )}
             </ul>
@@ -269,7 +265,7 @@ export function PortalHome({
 
         {/* Magazine + Gallery */}
         <div className="grid gap-4 md:grid-cols-2">
-          <PortalBox title={isKo ? "다이나믹 코리안" : "Dynamic Korean"} href="/magazine">
+          <PortalBox title={magazineTitle} href="/magazine">
             {magazine ? (
               <Link
                 href={`/magazine/${magazine.id}`}
@@ -279,7 +275,7 @@ export function PortalHome({
                   <MagazinePdfCoverLazy
                     pdfUrl={magazine.pdfUrl}
                     fallbackSrc={magazine.coverImage}
-                    alt={magazine.title}
+                    alt={issueTitle}
                     sizes="100px"
                   />
                 </div>
@@ -287,8 +283,8 @@ export function PortalHome({
                   <p className="text-[11px] font-semibold text-brand">
                     VOL.{magazine.volume} · {magazine.publishedAt}
                   </p>
-                  <h3 className="mt-2 text-[16px] font-bold leading-snug">
-                    {magazine.title}
+                  <h3 className="mt-2 break-keep text-[16px] font-bold leading-snug [overflow-wrap:anywhere]">
+                    {issueTitle}
                   </h3>
                   <p className="mt-2 line-clamp-3 text-[13px] text-muted-foreground">
                     {magazine.subtitle}

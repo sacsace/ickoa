@@ -10,8 +10,8 @@ import { createMetadata } from "@/lib/seo";
 export const dynamic = "force-dynamic";
 
 export const metadata = createMetadata({
-  title: "다이나믹 코리안",
-  description: "재인도 첸나이 한인회 공식 회보 DYNAMIC KOREAN — PDF 아카이브",
+  title: magazineMeta.nameKo,
+  description: "재인도 첸나이 한인회보 PDF 아카이브",
   path: "/magazine",
 });
 
@@ -29,7 +29,7 @@ export default async function MagazinePage({
   return (
     <>
       <PageHeader
-        title="DYNAMIC KOREAN"
+        title={magazineMeta.nameKo}
         subtitle="재인도 첸나이 한인회보 · Korean Association in Chennai Newsletter"
       />
       <div className="mx-auto max-w-7xl px-4 py-12 md:px-8">

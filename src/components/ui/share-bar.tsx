@@ -107,7 +107,7 @@ export function ShareBar({
   }
 
   const buttonClass =
-    "inline-flex h-8 items-center rounded-lg border border-border bg-white px-3 text-xs font-medium text-foreground hover:bg-muted";
+    "inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted";
 
   return (
     <div className="flex flex-wrap items-center gap-2">

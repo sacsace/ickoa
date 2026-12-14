@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useLocale } from "@/components/providers/locale-provider";
+import { MenuLink } from "@/components/layout/menu-link";
 import { LogoWithText } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 
@@ -35,7 +36,7 @@ export function Footer() {
             <ul className="space-y-2 text-[13px] text-muted-foreground">
               <li>
                 <Link href="/magazine" className="hover:text-brand">
-                  다이나믹 코리안
+                  {t.nav.magazine}
                 </Link>
               </li>
               <li>
@@ -59,9 +60,9 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/donate" className="hover:text-brand">
+                <MenuLink href="/donate" className="hover:text-brand">
                   {t.nav.donate}
-                </Link>
+                </MenuLink>
               </li>
             </ul>
           </div>

@@ -16,30 +16,35 @@ import {
 } from "@/components/admin/admin-list-controls";
 import { Button } from "@/components/ui/button";
 import { deleteNews } from "@/actions/admin";
+import { newsSections, type NewsType } from "@/lib/news-type";
 
 type NewsItem = {
   id: string;
   title: string;
   category: string;
   region: string;
+  published: boolean;
   createdAt: Date;
 };
 
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(new Date(date));
 }
 
-export function AdminNewsList({ news }: { news: NewsItem[] }) {
+export function AdminNewsList({ type, news }: { type: NewsType; news: NewsItem[] }) {
+  const { href, label } = newsSections[type];
+  const isNotice = type === "notice";
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<NewsItem | null>(null);
   const getSearchText = useCallback(
-    (item: NewsItem) => `${item.title} ${item.category} ${item.region}`,
-    [],
+    (item: NewsItem) => `${item.title} ${isNotice ? "" : item.category} ${item.region}`,
+    [isNotice],
   );
   const list = useAdminList(news, getSearchText);
 
@@ -55,7 +60,7 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
 
   return (
     <>
-      <AdminPageHeader title="뉴스" subtitle={`총 ${news.length}건`} />
+      <AdminPageHeader title={label} subtitle={`총 ${news.length}건`} />
       <AdminListControls
         query={list.query}
         onQueryChange={list.setQuery}
@@ -66,9 +71,9 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
         onPageChange={list.setPage}
         filteredCount={list.filteredCount}
         totalCount={list.totalCount}
-        searchPlaceholder="제목, 카테고리, 지역 검색..."
+        searchPlaceholder={isNotice ? "제목, 지역 검색..." : "제목, 카테고리, 지역 검색..."}
         actions={
-          <Link href="/admin/news/new">
+          <Link href={`${href}/new`}>
             <Button size="sm">글쓰기</Button>
           </Link>
         }
@@ -81,9 +86,11 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
                 번호
               </th>
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
-              <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">
-                카테고리
-              </th>
+              {!isNotice && (
+                <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">
+                  카테고리
+                </th>
+              )}
               <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">
                 지역
               </th>
@@ -108,13 +115,16 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
                 </td>
                 <td className="px-3 py-3">
                   <Link
-                    href={`/admin/news/${item.id}`}
+                    href={`${href}/${item.id}`}
                     className="font-medium text-foreground hover:text-brand hover:underline"
                   >
                     {item.title}
                   </Link>
+                  {!item.published && <span className="ml-2 text-xs text-muted-foreground">비공개</span>}
                 </td>
-                <td className="px-3 py-3 text-center text-muted-foreground">{item.category}</td>
+                {!isNotice && (
+                  <td className="px-3 py-3 text-center text-muted-foreground">{item.category}</td>
+                )}
                 <td className="px-3 py-3 text-center text-muted-foreground">{item.region}</td>
                 <td className="px-3 py-3 text-center text-muted-foreground">
                   {formatDate(item.createdAt)}
@@ -122,7 +132,7 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
                 <td className="px-3 py-3 text-center">
                   <div className="inline-flex items-center gap-2">
                     <Link
-                      href={`/admin/news/${item.id}`}
+                      href={`${href}/${item.id}`}
                       className="text-xs text-brand hover:underline"
                     >
                       수정
@@ -141,9 +151,11 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
             ))}
             {list.visible.length === 0 && (
               <AdminEmptyRow
-                colSpan={6}
+                colSpan={isNotice ? 5 : 6}
                 message={
-                  news.length === 0 ? "등록된 뉴스가 없습니다." : "검색 결과가 없습니다."
+                  news.length === 0
+                    ? isNotice ? "등록된 공지사항이 없습니다." : "등록된 뉴스가 없습니다."
+                    : "검색 결과가 없습니다."
                 }
               />
             )}
@@ -158,10 +170,10 @@ export function AdminNewsList({ news }: { news: NewsItem[] }) {
       />
       <AdminConfirmDialog
         open={deleteTarget !== null}
-        title="뉴스 삭제"
+        title={`${label} 삭제`}
         description={
           deleteTarget
-            ? `「${deleteTarget.title}」 뉴스를 삭제합니다. 삭제 후에는 복구할 수 없습니다.`
+            ? `「${deleteTarget.title}」 글을 삭제합니다. 삭제 후에는 복구할 수 없습니다.`
             : ""
         }
         confirmLabel="삭제"

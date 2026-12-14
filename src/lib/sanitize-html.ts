@@ -7,6 +7,7 @@ const ALLOWED_TAGS = new Set([
   "em",
   "u",
   "s",
+  "strike",
   "ul",
   "ol",
   "li",
@@ -42,7 +43,21 @@ function isSafeSrc(value: string) {
   return false;
 }
 
-/** img 크기 조절용 style만 허용 (width / max-width / height) */
+const allowedStyles: Record<string, RegExp> = {
+  width: /^(?:\d+(?:\.\d+)?(?:%|px)|auto)$/,
+  "max-width": /^(?:\d+(?:\.\d+)?(?:%|px)|auto)$/,
+  height: /^(?:\d+(?:\.\d+)?(?:%|px)|auto)$/,
+  "text-align": /^(?:left|right|center|justify|start|end)$/,
+  "font-size": /^(?:(?:x{1,2}-)?small|medium|(?:x{1,3}-)?large|[1-4]\dpx)$/,
+  "font-weight": /^(?:normal|bold|[1-9]00)$/,
+  "font-style": /^(?:normal|italic)$/,
+  "text-decoration": /^(?:underline|line-through|none)$/,
+  "margin-left": /^(?:auto|0|\d{1,3}px)$/,
+  "margin-right": /^(?:auto|0|\d{1,3}px)$/,
+};
+const colorValue = /^(?:#[a-f\d]{3}|#[a-f\d]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|transparent)$/;
+
+/** Keep the editor's formatting without accepting arbitrary CSS declarations. */
 export function sanitizeInlineStyle(value: string) {
   const allowed: string[] = [];
   for (const part of value.split(";")) {
@@ -50,9 +65,13 @@ export function sanitizeInlineStyle(value: string) {
     if (!rawProp || rest.length === 0) continue;
     const prop = rawProp.trim().toLowerCase();
     const val = rest.join(":").trim().toLowerCase();
-    if (!["width", "max-width", "height"].includes(prop)) continue;
-    if (!/^(\d+(\.\d+)?(%|px)|auto)$/.test(val)) continue;
-    allowed.push(`${prop}: ${val}`);
+    if (prop === "color" || prop === "background-color") {
+      if (colorValue.test(val)) allowed.push(`${prop}: ${val}`);
+    } else if (prop === "margin" && /^(?:0(?:px)? ){3}40px$/.test(val)) {
+      allowed.push("margin-left: 40px");
+    } else if (Object.hasOwn(allowedStyles, prop) && allowedStyles[prop].test(val)) {
+      allowed.push(`${prop}: ${val}`);
+    }
   }
   return allowed.join("; ");
 }
@@ -75,17 +94,26 @@ export function sanitizePostHtml(html: string) {
     const children = Array.from(node.childNodes);
     for (const child of children) {
       if (child.nodeType === Node.ELEMENT_NODE) {
-        const el = child as HTMLElement;
-        const tag = el.tagName.toLowerCase();
+        let el = child as HTMLElement;
+        let tag = el.tagName.toLowerCase();
+        // Some browsers return legacy font/align markup from the editing commands.
+        if (tag === "font") {
+          const span = document.createElement("span");
+          const size = Number(el.getAttribute("size"));
+          span.style.fontSize = ["", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"][size] ?? "";
+          span.style.color = el.getAttribute("color") || "";
+          span.append(...Array.from(el.childNodes));
+          el.replaceWith(span);
+          el = span;
+          tag = "span";
+        }
         if (!ALLOWED_TAGS.has(tag)) {
-          // img 등 void 요소는 unwrap 시 내용이 없으므로 그냥 제거
-          if (tag === "img") {
-            el.remove();
-          } else {
-            el.replaceWith(...Array.from(el.childNodes));
-          }
+          walk(el);
+          el.replaceWith(...Array.from(el.childNodes));
           continue;
         }
+        const align = el.getAttribute("align");
+        if (align && allowedStyles["text-align"].test(align)) el.style.textAlign = align;
         for (const attr of Array.from(el.attributes)) {
           const name = attr.name.toLowerCase();
           if (!ALLOWED_ATTRS.has(name)) {

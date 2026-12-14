@@ -26,11 +26,11 @@ export async function generateMetadata({
   const { issueId } = await params;
   const issue = await getMagazineIssue(issueId);
   if (!issue) {
-    return createMetadata({ title: "다이나믹 코리안", path: "/magazine" });
+    return createMetadata({ title: magazineMeta.nameKo, path: "/magazine" });
   }
   return createMetadata({
     title: `Vol.${issue.volume} ${issue.title}`,
-    description: issue.subtitle || issue.editorNote || "DYNAMIC KOREAN 한인회보",
+    description: issue.subtitle || issue.editorNote || magazineMeta.nameKo,
     path: `/magazine/${issueId}`,
     image: issue.coverImage,
   });
@@ -48,7 +48,7 @@ export default async function MagazineIssuePage({
   return (
     <>
       <PageHeader
-        title={`DYNAMIC KOREAN · Vol.${issue.volume}`}
+        title={`${magazineMeta.nameKo} · Vol.${issue.volume}`}
         subtitle={`${issue.subtitle} · ${issue.publishedAt}`}
         backHref="/magazine"
       />

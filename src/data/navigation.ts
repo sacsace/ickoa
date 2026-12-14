@@ -19,8 +19,8 @@ export const mainNavigation: NavItem[] = [
   {
     key: "magazine",
     href: "/magazine",
-    labelKo: "다이나믹 코리안",
-    labelEn: "Dynamic Korean",
+    labelKo: "한인회보",
+    labelEn: "Newsletter",
     children: [
       { id: "m-all", href: "/magazine", labelKo: "전체 호 보기", labelEn: "All Issues" },
       { id: "m-latest", href: "/magazine?view=latest", labelKo: "최신호", labelEn: "Latest Issue" },
@@ -28,14 +28,15 @@ export const mainNavigation: NavItem[] = [
     ],
   },
   {
-    key: "gallery",
-    href: "/gallery",
-    labelKo: "갤러리",
-    labelEn: "Gallery",
+    key: "events",
+    href: "/events",
+    labelKo: "행사·갤러리",
+    labelEn: "Events & Gallery",
     children: [
+      { id: "e-calendar", href: "/events", labelKo: "행사 일정", labelEn: "Event Calendar" },
       { id: "g-all", href: "/gallery", labelKo: "전체 갤러리", labelEn: "All Albums" },
       { id: "g-life", href: "/gallery?category=life", labelKo: "첸나이 생활", labelEn: "Living in Chennai" },
-      { id: "g-ickoa", href: "/gallery?category=ickoa", labelKo: "한인회 행사", labelEn: "KAIC Events" },
+      { id: "g-ickoa", href: "/gallery?category=ickoa", labelKo: "한인회 행사 사진", labelEn: "KAIC Event Photos" },
       { id: "g-clubs", href: "/gallery?category=clubs", labelKo: "동호회 활동", labelEn: "Clubs & Sports" },
     ],
   },
@@ -51,16 +52,6 @@ export const mainNavigation: NavItem[] = [
       { id: "c-jobs", href: "/community/jobs", labelKo: "구인·구직", labelEn: "Jobs" },
       { id: "c-housing", href: "/community/housing", labelKo: "주거 정보", labelEn: "Housing" },
       { id: "c-qa", href: "/community/qa", labelKo: "질문과 답변", labelEn: "Q&A" },
-    ],
-  },
-  {
-    key: "events",
-    href: "/events",
-    labelKo: "행사",
-    labelEn: "Events",
-    children: [
-      { id: "e-calendar", href: "/events", labelKo: "행사 일정", labelEn: "Event Calendar" },
-      { id: "e-photos", href: "/gallery?category=ickoa", labelKo: "행사 사진", labelEn: "Event Photos" },
     ],
   },
   {
@@ -100,10 +91,11 @@ export const mainNavigation: NavItem[] = [
   {
     key: "news",
     href: "/news",
-    labelKo: "뉴스",
-    labelEn: "News",
+    labelKo: "뉴스·공지사항",
+    labelEn: "News & Notices",
     children: [
-      { id: "n-all", href: "/news", labelKo: "전체 뉴스", labelEn: "All News" },
+      { id: "n-all", href: "/news", labelKo: "뉴스", labelEn: "News" },
+      { id: "notice-all", href: "/news?type=notice", labelKo: "공지 사항", labelEn: "Announcements" },
     ],
   },
   {
