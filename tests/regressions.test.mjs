@@ -43,12 +43,61 @@ test("Album videos have an independent per-file limit and keep their order on pa
   assert.match(galleryMediaError([{ ...movie, size: MAX_UPLOAD_BYTES + 1 }]), /200MB/);
 });
 
-test("Album uploads leave photos at or below 25 MB untouched", async () => {
+test("Album uploads leave photos within both the 5 MB and 25 MB limits untouched", async () => {
   const { prepareGalleryPhotos } = require("@/lib/compress-gallery-images");
-  const { MAX_GALLERY_BYTES } = require("@/lib/gallery-images");
-  const files = [{ type: "image/jpeg", size: MAX_GALLERY_BYTES - 100 }, { type: "image/png", size: 100 }];
+  const { MAX_GALLERY_IMAGE_BYTES, needsPhotoCompression } = require("@/lib/gallery-images");
+  const files = Array.from({ length: 5 }, () => ({ type: "image/jpeg", size: MAX_GALLERY_IMAGE_BYTES }));
   assert.equal(await prepareGalleryPhotos(files, assert.fail), files);
+  assert.equal(needsPhotoCompression([...files, { size: 1 }]), true);
+  assert.equal(needsPhotoCompression([{ size: MAX_GALLERY_IMAGE_BYTES + 1 }]), true);
   await assert.rejects(prepareGalleryPhotos([{ type: "image/png", size: 0 }], assert.fail), /내용이 없는/);
+});
+
+test("Gallery resizes every oversized still in order, including batches below 25 MB", async (t) => {
+  const { prepareGalleryPhotos } = require("@/lib/compress-gallery-images");
+  const { MAX_GALLERY_IMAGE_BYTES, MAX_GALLERY_BYTES, galleryBytes } = require("@/lib/gallery-images");
+  const original = { document: globalThis.document, createImageBitmap: globalThis.createImageBitmap };
+  t.after(() => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  });
+  globalThis.createImageBitmap = async () => ({ width: 640, height: 480, close() {} });
+  globalThis.document = { createElement: () => ({
+    getContext: () => ({ drawImage() {} }),
+    toBlob: (done, type) => done(new Blob(["smaller"], { type })),
+  }) };
+  const photo = (name, size) => ({ type: "image/jpeg", name, size });
+  const small = photo("small.jpg", 26000);
+  const files = [photo("cover.jpg", MAX_GALLERY_IMAGE_BYTES + 1), small, photo("other.jpg", 8000000)];
+  const output = await prepareGalleryPhotos(files, () => {});
+  assert.deepEqual(output.map((file) => file.name), files.map((file) => file.name));
+  assert.equal(output[1], small);
+  assert.ok(output.every((file) => file.size <= MAX_GALLERY_IMAGE_BYTES));
+  const batch = Array.from({ length: 7 }, (_, i) => photo(i + ".jpg", 4000000));
+  assert.ok(galleryBytes(await prepareGalleryPhotos(batch, () => {})) <= MAX_GALLERY_BYTES);
+  // The same bit in a plain VP8 payload must not skip compression.
+  const webp = (chunk) => ({
+    ...photo("image.webp", MAX_GALLERY_IMAGE_BYTES + 1), type: "image/webp",
+    slice: () => new Blob(["RIFF....WEBP", chunk, "....", Uint8Array.of(2)]),
+  });
+  const animated = webp("VP8X");
+  const [still, animation] = await prepareGalleryPhotos([webp("VP8 "), animated], () => {});
+  assert.ok(still.size <= MAX_GALLERY_IMAGE_BYTES);
+  assert.equal(animation, animated);
+});
+
+test("Gallery compression keeps both animation frames and playback timing", async () => {
+  const sharp = require("sharp");
+  const { compressStoredPhoto } = require("@/lib/gallery-photo");
+  const gif = await sharp(Buffer.concat([Buffer.alloc(300, 42), Buffer.alloc(300, 128)]), {
+    raw: { width: 10, height: 20, pageHeight: 10, channels: 3 },
+  }).gif({ delay: [120, 130] }).toBuffer();
+  const result = await sharp(await compressStoredPhoto(gif)).metadata();
+  assert.equal(result.format, "webp");
+  assert.equal(result.pages, 2);
+  assert.deepEqual(result.delay, [120, 130]);
 });
 
 test("List search accepts repeated parameters and handles optional fields and numbers", () => {
@@ -587,7 +636,11 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(created.photos.length, 3);
     assert.equal(created.cover, created.photos[0].src);
     assert.equal(new Set(created.photos.map((p) => p.src)).size, 3);
-    assert.equal((await gallery.getGalleryAlbumPreviews())[0].photoCount, 3);
+    for (const [preview] of [await gallery.getGalleryAlbums(), await gallery.getGalleryAlbumPreviews()]) {
+      assert.equal(preview.photoCount, 3);
+      assert.equal(preview.cover, created.cover);
+      assert.equal("photos" in preview, false);
+    }
     const extra = new FormData();
     extra.set("albumId", album.id);
     extra.append("photos", photo("four"));
@@ -702,6 +755,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     await prisma.galleryAlbum.update({ where: { id: album.id }, data: { cover: visible.photos[0].src } });
     await admin.deleteGalleryPhoto(visible.photos[0].id);
     assert.equal((await gallery.getGalleryAlbumBySlug(album.id)).cover, "/next.jpg");
+    assert.equal((await gallery.getGalleryAlbums())[0].cover, "/next.jpg");
     await admin.deleteGalleryPhoto(visible.photos[1].id);
     assert.equal((await gallery.getGalleryAlbumPreviews())[0].cover, "/image/hero-community.jpg");
     invalidate.mock.resetCalls();

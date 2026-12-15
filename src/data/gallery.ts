@@ -13,10 +13,11 @@ export type GalleryAlbum = {
   description: string;
   descriptionEn: string;
   cover: string;
-  photoCount?: number;
   category: "life" | "korea" | "ickoa" | "clubs";
   photos: GalleryPhoto[];
 };
+
+export type GalleryAlbumPreview = Omit<GalleryAlbum, "photos"> & { photoCount: number };
 
 /** KAIC 앨범 — 첸나이 한인 생활 & 한국 대표 행사 (로컬 이미지 사용) */
 export const galleryAlbums: GalleryAlbum[] = [

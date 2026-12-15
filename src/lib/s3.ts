@@ -4,7 +4,7 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
-import { imageExtensions } from "./gallery-images";
+import { imageExtensions, MAX_GALLERY_IMAGE_BYTES } from "./gallery-images";
 import { createReadStream } from "node:fs";
 import { copyFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
@@ -117,6 +117,11 @@ export async function uploadGalleryFile(
   buffer: Buffer,
   mimeType: string,
 ): Promise<string> {
+  if (buffer.length > MAX_GALLERY_IMAGE_BYTES) {
+    const { compressStoredPhoto } = await import("./gallery-photo");
+    buffer = await compressStoredPhoto(buffer);
+    mimeType = "image/webp";
+  }
   // Clipboard images often share a filename and can arrive within one millisecond.
   return uploadToFolder(buffer, `gallery-${randomUUID()}.${imageExtensions[mimeType]}`, mimeType, "uploads");
 }

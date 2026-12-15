@@ -27,9 +27,14 @@ export function isGalleryVideo(src: string) {
 }
 // Leave room for the rest of the form in the 26 MB server action request.
 export const MAX_GALLERY_BYTES = 25 * 1024 * 1024;
+export const MAX_GALLERY_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export function galleryBytes(files: File[]) {
   return files.reduce((sum, file) => sum + file.size, 0);
+}
+
+export function needsPhotoCompression(photos: File[]) {
+  return photos.some((file) => file.size > MAX_GALLERY_IMAGE_BYTES) || galleryBytes(photos) > MAX_GALLERY_BYTES;
 }
 
 export function clipboardMedia(data: DataTransfer): File[] {

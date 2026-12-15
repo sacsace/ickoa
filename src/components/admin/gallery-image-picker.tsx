@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
 import {
-  clipboardMedia, galleryBytes, galleryMediaAccept, galleryMediaError, galleryVideoType, MAX_GALLERY_BYTES,
+  clipboardMedia, galleryBytes, galleryMediaAccept, galleryMediaError, galleryVideoType, needsPhotoCompression,
 } from "@/lib/gallery-images";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ function Preview({ file }: { file: File }) {
 
 export function GalleryImagePicker({ files, firstAsCover, disabled, onChange, onError }: Props) {
   const [dragOver, setDragOver] = useState(false);
-  const photoBytes = galleryBytes(files.filter((file) => !galleryVideoType(file)));
+  const compress = needsPhotoCompression(files.filter((file) => !galleryVideoType(file)));
 
   function select(incoming: File[]) {
     if (disabled || !incoming.length) return;
@@ -98,13 +98,13 @@ export function GalleryImagePicker({ files, firstAsCover, disabled, onChange, on
         <span className="text-sm">파일을 끌어다 놓거나 이 화면 어디서든 <strong>Ctrl+V</strong> (Mac ⌘V)로 붙여넣으세요.</span>
         {firstAsCover && <span className="text-xs text-brand">첫 번째 파일이 앨범 표지로 사용됩니다.</span>}
         <span className="text-xs text-muted-foreground">
-          사진 JPEG/PNG/WebP/GIF · 합계 25MB 초과 시 정지 이미지 자동 압축
+          사진 JPEG/PNG/WebP/GIF · 한 장당 5MB, 합계 25MB 초과 시 자동 압축
           <br />동영상 MP4/WebM/MOV · 파일당 최대 200MB (MP4 H.264 권장)
         </span>
       </label>
       <p role="status" className="mt-2 text-sm font-medium empty:hidden">
         {files.length > 0 && `선택한 파일 ${files.length}개 · ${(galleryBytes(files) / 1024 / 1024).toFixed(1)}MB`}
-        {photoBytes > MAX_GALLERY_BYTES && <span className="ml-2 text-xs text-brand">업로드할 때 사진을 자동으로 압축합니다.</span>}
+        {compress && <span className="ml-2 text-xs text-brand">업로드할 때 사진을 자동으로 압축합니다.</span>}
       </p>
       {files.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-2" aria-label="선택한 파일">

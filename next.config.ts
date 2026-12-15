@@ -6,8 +6,12 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 // Admin requests pass through the proxy before reaching the action. Leave
 // room for multipart fields around 25 MiB of photos. PDFs and album videos use 8 MiB parts.
 const adminBodyLimit = "26mb";
+const bucketHost = process.env.AWS_S3_BUCKET
+  ? `${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION ?? "ap-south-1"}.amazonaws.com`
+  : "";
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_GALLERY_BUCKET_HOST: bucketHost },
   turbopack: {
     root: projectRoot,
   },
@@ -42,6 +46,7 @@ const nextConfig: NextConfig = {
   images: {
     qualities: [75, 90],
     remotePatterns: [
+      ...(bucketHost ? [{ protocol: "https" as const, hostname: bucketHost, pathname: "/uploads/**" }] : []),
       {
         protocol: "https",
         hostname: "images.unsplash.com",

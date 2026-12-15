@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpRight, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocale } from "@/components/providers/locale-provider";
 import { SectionHeader, FadeIn, SectionShell } from "@/components/ui/motion";
-import { galleryAlbums as defaultAlbums, type GalleryAlbum } from "@/data/gallery";
+import { galleryAlbums as defaultAlbums, type GalleryAlbum, type GalleryAlbumPreview } from "@/data/gallery";
 import { cn } from "@/lib/utils";
 import { ListSearchInput } from "@/components/ui/list-search";
 import { matchesQuery } from "@/lib/list-search";
@@ -29,28 +29,28 @@ const bentoSpans = [
   "md:col-span-2 md:row-span-1",
 ];
 
-function AlbumTile({ album, locale, span }: { album: GalleryAlbum; locale: "ko" | "en"; span: string }) {
+function AlbumTile({ album, locale, span, eager }: {
+  album: GalleryAlbumPreview | GalleryAlbum;
+  locale: "ko" | "en";
+  span?: string;
+  eager?: boolean;
+}) {
   const title = locale === "ko" ? album.title : album.titleEn;
-  const coverSrc = album.cover || album.photos[0]?.src || "/image/hero-community.jpg";
-  const [coverFailed, setCoverFailed] = useState(false);
-  const showImage = Boolean(coverSrc) && !coverFailed;
+  const coverSrc = album.cover || ("photos" in album && album.photos[0]?.src) || "/image/hero-community.jpg";
+  const count = "photos" in album ? album.photos.length : album.photoCount;
 
   return (
-    <Link href={`/gallery/${album.id}`} className={cn("group block min-h-[200px]", span)}>
+    <Link href={`/gallery/${album.id}`} prefetch={false} className={cn("group block min-h-[200px]", span)}>
       <div className="relative h-full min-h-[200px] overflow-hidden border border-border bg-muted">
-        {showImage ? (
-          <GalleryThumbnail
-            src={coverSrc}
-            alt={title}
-            fill
-            unoptimized={coverSrc.startsWith("http") && !coverSrc.startsWith("https://images.unsplash.com/")}
-            className="object-cover transition-transform duration-700 group-hover:scale-105"
-            sizes="(max-width:768px) 100vw, 50vw"
-            onError={() => setCoverFailed(true)}
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-muted to-muted-foreground/30" />
-        )}
+        <GalleryThumbnail
+          src={coverSrc}
+          alt={title}
+          fill
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "auto"}
+          className="object-cover transition-transform duration-700 group-hover:scale-105"
+          sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 600px"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         <div className="absolute inset-0 flex flex-col justify-end p-5 md:p-6">
           <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase">
@@ -59,7 +59,7 @@ function AlbumTile({ album, locale, span }: { album: GalleryAlbum; locale: "ko" 
           <h3 className="mt-2 font-display text-lg font-semibold text-white md:text-xl">{title}</h3>
           <p className="mt-1 flex items-center gap-1 text-xs text-white/70">
             {album.albumDate && <time dateTime={album.albumDate}>{album.albumDate} · </time>}
-            {album.photoCount ?? album.photos.length}{locale === "ko" ? "개" : " items"}
+            {count}{locale === "ko" ? "개" : " items"}
             <ArrowUpRight className="h-3 w-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </p>
         </div>
@@ -191,7 +191,7 @@ export function PhotoAlbumSection({ albums = defaultAlbums }: { albums?: Gallery
   );
 }
 
-export function GalleryPageClient({ albums = defaultAlbums }: { albums?: GalleryAlbum[] }) {
+export function GalleryPageClient({ albums }: { albums: GalleryAlbumPreview[] }) {
   const { locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -253,9 +253,7 @@ export function GalleryPageClient({ albums = defaultAlbums }: { albums?: Gallery
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {filtered.map((album, i) => (
-          <FadeIn key={album.id} delay={i * 0.06}>
-            <AlbumTile album={album} locale={locale} span="" />
-          </FadeIn>
+          <AlbumTile key={album.id} album={album} locale={locale} eager={i < 2} />
         ))}
         {filtered.length === 0 && (
           <p className="col-span-full py-12 text-center text-sm text-muted-foreground">

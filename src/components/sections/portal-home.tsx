@@ -22,7 +22,7 @@ import { HeroSlider } from "@/components/sections/hero-slider";
 import { MagazinePdfCoverLazy } from "@/components/magazine/magazine-pdf-cover-lazy";
 import { GalleryThumbnail } from "@/components/gallery/gallery-thumbnail";
 import type { HeroSlideData } from "@/data/hero";
-import type { GalleryAlbum } from "@/data/gallery";
+import type { GalleryAlbumPreview } from "@/data/gallery";
 import { magazineMeta, type MagazineIssue } from "@/data/dynamic-korean";
 import { guideCategoryPath, guideDisplayName } from "@/data/guide";
 import { noticeDateInput } from "@/lib/notice-date";
@@ -89,7 +89,7 @@ export function PortalHome({
   guideCategories: GuideCategory[];
   magazines: Pick<MagazineIssue, "id" | "volume" | "title" | "subtitle" | "publishedAt" | "coverImage" | "pdfUrl">[];
   heroSlides: HeroSlideData[];
-  galleryAlbums: GalleryAlbum[];
+  galleryAlbums: GalleryAlbumPreview[];
 }) {
   const { t, locale } = useLocale();
   const isKo = locale === "ko";
@@ -318,7 +318,7 @@ export function PortalHome({
                     alt={locale === "ko" ? album.title : album.titleEn}
                     fill
                     className="object-cover"
-                    sizes="(max-width:768px) 100vw, 50vw"
+                    sizes="(max-width: 767px) 100vw, (max-width: 1340px) 50vw, 630px"
                   />
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 px-1">
@@ -327,7 +327,7 @@ export function PortalHome({
                   </p>
                   <span className="shrink-0 text-[12px] text-muted-foreground">
                     {album.albumDate && <time dateTime={album.albumDate}>{album.albumDate} · </time>}
-                    {album.photoCount ?? album.photos.length}{isKo ? "개" : " items"}
+                    {album.photoCount}{isKo ? "개" : " items"}
                   </span>
                 </div>
               </Link>

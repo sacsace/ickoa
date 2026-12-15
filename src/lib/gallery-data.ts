@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
+import { cache } from "react";
 import {
   galleryAlbums as staticAlbums,
   type GalleryAlbum,
+  type GalleryAlbumPreview,
   type GalleryPhoto,
 } from "@/data/gallery";
 import {
@@ -24,7 +26,7 @@ function decodeSlugParam(raw: string) {
   return value.normalize("NFC");
 }
 
-function mapAlbum(album: {
+function albumFields(album: {
   id: string;
   albumDate: Date;
   slug: string;
@@ -34,25 +36,8 @@ function mapAlbum(album: {
   descriptionEn: string;
   cover: string;
   category: string;
-  photos: {
-    id: string;
-    src: string;
-    caption: string;
-    captionEn: string;
-    date: string | null;
-    order: number;
-  }[];
-}): GalleryAlbum {
-  const photos = album.photos
-    .sort((a, b) => a.order - b.order)
-    .map(
-      (p): GalleryPhoto => ({
-        id: p.id,
-        src: p.src,
-        caption: p.caption,
-        date: p.date ?? undefined,
-      }),
-    );
+  photos: { src: string }[];
+}) {
   return {
     id: galleryAlbumPathId(album),
     albumDate: album.albumDate.toISOString().slice(0, 10),
@@ -61,9 +46,8 @@ function mapAlbum(album: {
     description: album.description,
     descriptionEn: album.descriptionEn,
     // Prefer explicit cover; fall back to first photo so empty/broken covers don't blank the tile.
-    cover: album.cover?.trim() || photos[0]?.src || "/image/hero-community.jpg",
+    cover: album.cover?.trim() || album.photos[0]?.src || "/image/hero-community.jpg",
     category: album.category as GalleryAlbum["category"],
-    photos,
   };
 }
 
@@ -72,43 +56,39 @@ async function isGalleryEmpty() {
   return !(await prisma.galleryAlbum.findFirst({ select: { id: true } }));
 }
 
-export async function getGalleryAlbums(): Promise<GalleryAlbum[]> {
-  try {
-    const albums = await prisma.galleryAlbum.findMany({
-      where: { published: true },
-      include: { photos: true },
-      orderBy: [...newestAlbums],
-    });
-    if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums;
-    return albums.map(mapAlbum);
-  } catch {
-    return [];
-  }
-}
-
-/** 홈용 — 앨범 표지 위주, 사진 전체 로드 안 함 */
-export async function getGalleryAlbumPreviews(limit = 5): Promise<GalleryAlbum[]> {
+/** Keep photo metadata out of the listing and the homepage, including the client payload. */
+export async function getGalleryAlbums(limit?: number): Promise<GalleryAlbumPreview[]> {
   try {
     const albums = await prisma.galleryAlbum.findMany({
       where: { published: true },
       orderBy: [...newestAlbums],
       take: limit,
-      include: {
+      select: {
+        id: true, slug: true, albumDate: true, title: true, titleEn: true,
+        description: true, descriptionEn: true, category: true, cover: true,
         _count: { select: { photos: true } },
         photos: {
           orderBy: { order: "asc" },
           take: 1,
+          select: { src: true },
         },
       },
     });
-    if (albums.length === 0 && await isGalleryEmpty()) return staticAlbums.slice(0, limit);
-    return albums.map((album) => ({ ...mapAlbum(album), photoCount: album._count.photos }));
+    if (albums.length === 0 && await isGalleryEmpty()) {
+      return staticAlbums.slice(0, limit).map(({ photos, ...album }) => ({ ...album, photoCount: photos.length }));
+    }
+    return albums.map((album) => ({ ...albumFields(album), photoCount: album._count.photos }));
   } catch {
     return [];
   }
 }
 
-export async function getGalleryAlbumBySlug(slug: string): Promise<GalleryAlbum | null> {
+export function getGalleryAlbumPreviews(limit = 5) {
+  return getGalleryAlbums(limit);
+}
+
+// Share a single query between metadata and the page within this request.
+export const getGalleryAlbumBySlug = cache(async (slug: string): Promise<GalleryAlbum | null> => {
   const decoded = decodeSlugParam(slug);
   const variants = Array.from(
     new Set([slug, decoded, decoded.normalize("NFD"), decoded.replace(/\s+/g, " ").trim()]),
@@ -123,15 +103,23 @@ export async function getGalleryAlbumBySlug(slug: string): Promise<GalleryAlbum 
           ...variants.map((s) => ({ id: s })),
         ],
       },
-      include: { photos: true },
+      include: {
+        photos: {
+          orderBy: { order: "asc" },
+          select: { id: true, src: true, caption: true, date: true },
+        },
+      },
     });
-    if (album) return mapAlbum(album);
+    if (album) return {
+      ...albumFields(album),
+      photos: album.photos.map((p): GalleryPhoto => ({ ...p, date: p.date ?? undefined })),
+    };
     const sample = staticAlbums.find((a) => variants.includes(a.id));
     return sample && await isGalleryEmpty() ? sample : null;
   } catch {
     return null;
   }
-}
+});
 
 export async function getAllGalleryAlbumsAdmin() {
   return prisma.galleryAlbum.findMany({
