@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { MapPin, Phone, Globe } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { RichHtmlBody } from "@/components/ui/rich-html-body";
+import { BusinessContactLinks } from "@/components/business/business-contact-links";
 import { prisma } from "@/lib/prisma";
 import { createMetadata, truncateDescription } from "@/lib/seo";
 
@@ -49,10 +50,10 @@ export default async function BusinessDetailPage({
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             {business.hideAddress ? "비공개" : business.address}
           </div>
-          {!business.hideContactPhone && business.phone && (
+          {!business.hideContactPhone && (business.contactPhone || business.phone) && (
             <div className="flex items-center gap-2 text-sm">
               <Phone className="h-4 w-4 text-muted-foreground" />
-              {business.phone}
+              <BusinessContactLinks value={business.contactPhone || business.phone || ""} type="tel" />
             </div>
           )}
           {!business.hideWebsite && business.website && (

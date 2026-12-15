@@ -28,7 +28,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV UPLOAD_ROOT=/data
-RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update -y && apt-get install -y --no-install-recommends \
+    openssl ca-certificates libreoffice-writer-nogui fonts-noto-cjk fonts-liberation2 \
+  && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /data
 
 COPY --from=builder /app/package.json /app/package-lock.json ./

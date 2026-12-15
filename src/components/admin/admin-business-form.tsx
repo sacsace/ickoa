@@ -190,22 +190,30 @@ export function AdminBusinessForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">실무자 연락처</label>
+            <label htmlFor="contact-phone" className="mb-1 block text-xs text-muted-foreground">실무자 연락처</label>
             <input
+              id="contact-phone"
+              placeholder="010-1234-5678, +91 98765 43210"
               value={form.contactPhone}
               onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
               className="h-11 w-full border border-border bg-background px-4 text-sm"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">실무자 Email</label>
+            <label htmlFor="contact-email" className="mb-1 block text-xs text-muted-foreground">실무자 Email</label>
             <input
+              id="contact-email"
+              type={initial && initial.contactEmail === form.contactEmail ? "text" : "email"}
+              multiple
+              placeholder="office@example.com, sales@example.com"
               value={form.contactEmail}
               onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
               className="h-11 w-full border border-border bg-background px-4 text-sm"
             />
           </div>
         </div>
+
+        <p className="text-xs text-muted-foreground">전화번호와 이메일은 각각 쉼표(,)로 구분해 여러 개 입력할 수 있습니다.</p>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

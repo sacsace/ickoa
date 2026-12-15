@@ -296,6 +296,7 @@ export function BusinessRegisterForm({
             onHideChange={(hideContactPhone) => setForm({ ...form, hideContactPhone })}
           />
           <input
+            placeholder="010-1234-5678, +91 98765 43210"
             value={form.contactPhone}
             onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
             className={fieldClass}
@@ -311,6 +312,8 @@ export function BusinessRegisterForm({
           />
           <input
             type={initial && initial.contactEmail === form.contactEmail ? "text" : "email"}
+            multiple
+            placeholder="office@example.com, sales@example.com"
             inputMode="email"
             value={form.contactEmail}
             onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
@@ -322,6 +325,7 @@ export function BusinessRegisterForm({
       </div>
       <p className="text-xs text-muted-foreground">
         {required.contact ? "전화번호와 이메일 중 하나 이상 입력해 주세요." : "기존 연락처가 없어 비워 두어도 됩니다."}
+        {" "}각 항목은 쉼표(,)로 구분해 여러 개 입력할 수 있습니다.
       </p>
 
       <div>

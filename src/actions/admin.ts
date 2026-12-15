@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { magazineCoverImage, magazineMeta } from "@/data/dynamic-korean";
-import { magazineCoverError, MAX_PDF_BYTES } from "@/lib/magazine-size";
+import { magazineCoverError } from "@/lib/magazine-size";
 import { appendMagazinePart, finishMagazinePdf } from "@/lib/magazine-upload";
+import { MagazineFileError, prepareMagazinePdf } from "@/lib/magazine-pdf";
 import { auth } from "@/lib/auth";
 import { editEvent, insertEvent, type EventPayload } from "@/lib/event-write";
 import { revalidateHome } from "@/lib/home-cache";
@@ -14,9 +15,10 @@ import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { newsCoverImage } from "@/lib/sanitize-html";
+import { getAdminUser } from "@/lib/session-kind";
 import { galleryBytes, galleryImageError, MAX_GALLERY_BYTES } from "@/lib/gallery-images";
 import { appendUploadPart, finishUpload } from "@/lib/upload-parts";
-import { getAdminUser } from "@/lib/session-kind";
+import { normalizeBusinessContacts } from "@/lib/business-contacts";
 import { Prisma, type Role } from "@prisma/client";
 
 const ADMIN_ROLES: Role[] = [
@@ -776,7 +778,7 @@ async function prepareBusinessData(data: BusinessInput) {
   if (!name || !category || !address) {
     throw new Error("한글 법인명, 업태, 주소를 입력해 주세요.");
   }
-  const contactPhone = data.contactPhone?.trim() || data.phone?.trim() || null;
+  const contactPhone = normalizeBusinessContacts(data.contactPhone) ?? normalizeBusinessContacts(data.phone);
   const mapsUrl = normalizeBusinessMapsUrl(data.mapsUrl);
   let lat = parseOptionalFloat(data.lat);
   let lng = parseOptionalFloat(data.lng);
@@ -798,7 +800,7 @@ async function prepareBusinessData(data: BusinessInput) {
     contactName: data.contactName?.trim() || null,
     contactTitle: data.contactTitle?.trim() || null,
     contactPhone,
-    contactEmail: data.contactEmail?.trim() || null,
+    contactEmail: normalizeBusinessContacts(data.contactEmail),
     phone: contactPhone,
     website: data.website?.trim().replace(/^https?:\/\//, "") || null,
     mapsUrl,
@@ -1031,7 +1033,7 @@ async function saveMagazineIssue(formData: FormData, id?: string) {
   }
   const stagedPdf = formData.has("pdfId");
   if (!current && !stagedPdf && !(documentFile instanceof File)) {
-    return { error: "PDF 파일을 선택해 주세요." };
+    return { error: "PDF 또는 Word 파일을 선택해 주세요." };
   }
   if (coverFile instanceof File && coverFile.size > 0) {
     const message = magazineCoverError(coverFile);
@@ -1054,15 +1056,14 @@ async function saveMagazineIssue(formData: FormData, id?: string) {
   if (stagedPdf) {
     pdfUrl = await finishMagazinePdf(session.user.id, formData);
   } else if (documentFile instanceof File) {
-    if (documentFile.type !== "application/pdf" || !documentFile.size || documentFile.size > MAX_PDF_BYTES) {
-      return { error: "200MB 이하의 PDF 파일을 선택해 주세요." };
-    }
-    const bytes = Buffer.from(await documentFile.arrayBuffer());
-    if (!bytes.subarray(0, 1024).includes("%PDF-")) return { error: "유효한 PDF 파일을 선택해 주세요." };
-    const name = documentFile.name.replace(/\.pdf$/i, "") + ".pdf";
-    pdfUrl = await uploadMagazineFile(bytes, name, "application/pdf");
+    const pdf = await prepareMagazinePdf(documentFile).catch((err: unknown) => {
+      if (err instanceof MagazineFileError) return { error: err.message };
+      throw err;
+    });
+    if ("error" in pdf) return pdf;
+    pdfUrl = await uploadMagazineFile(pdf.buffer, pdf.filename, "application/pdf");
   }
-  if (!pdfUrl) return { error: "PDF 파일을 선택해 주세요." };
+  if (!pdfUrl) return { error: "PDF 또는 Word 파일을 선택해 주세요." };
 
   let coverImage = current && !formData.has("coverUrl") ? current.coverImage : magazineCoverImage(coverUrlInput);
   if (coverFile instanceof File && coverFile.size > 0) {

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { OwnEntry } from "@/components/ui/own-entry";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { deleteOwnedBusiness } from "@/actions/business";
+import { BusinessContactLinks } from "@/components/business/business-contact-links";
 
 export type BusinessListItem = {
   id: string;
@@ -177,9 +178,7 @@ function BusinessDetailDialog({
           {phone && phone !== "비공개" ? (
             <div className="flex items-center gap-2">
               <Phone className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <a href={`tel:${phone}`} className="hover:underline">
-                {phone}
-              </a>
+              <BusinessContactLinks value={phone} type="tel" />
             </div>
           ) : phone === "비공개" ? (
             <div className="flex items-center gap-2 text-muted-foreground">
@@ -190,9 +189,7 @@ function BusinessDetailDialog({
           {email && email !== "비공개" ? (
             <div className="flex items-center gap-2">
               <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <a href={`mailto:${email}`} className="break-all hover:underline">
-                {email}
-              </a>
+              <BusinessContactLinks value={email} type="mailto" />
             </div>
           ) : email === "비공개" ? (
             <div className="flex items-center gap-2 text-muted-foreground">
@@ -371,16 +368,9 @@ export function BusinessDirectoryTable({
                 <td className="truncate px-3 py-3 text-muted-foreground" title={biz.region}>
                   {biz.region}
                 </td>
-                <td className="truncate px-3 py-3 text-muted-foreground">
+                <td className="px-3 py-3 text-muted-foreground">
                   {phone !== "—" && phone !== "비공개" ? (
-                    <a
-                      href={`tel:${phone}`}
-                      className="hover:text-foreground hover:underline"
-                      title={phone}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {phone}
-                    </a>
+                    <BusinessContactLinks value={phone} type="tel" />
                   ) : (
                     phone
                   )}

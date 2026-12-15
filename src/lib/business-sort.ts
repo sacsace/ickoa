@@ -8,6 +8,25 @@ export type BusinessSort = {
 export const defaultBusinessSort: BusinessSort = { key: "category", direction: "descending" };
 const collator = new Intl.Collator("ko-KR", { numeric: true, sensitivity: "base" });
 
+export type AdminBusinessSort = {
+  key: "number" | "name" | "category" | "region";
+  direction: BusinessSort["direction"];
+};
+
+export function sortAdminBusinesses<T extends Pick<BusinessListItem, "id" | "name" | "category" | "region">>(
+  items: T[],
+  { key, direction }: AdminBusinessSort,
+) {
+  // Number each filtered result once in the directory's default name order.
+  const rows = [...items]
+    .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.id, b.id))
+    .map((item, index) => ({ item, number: items.length - index }));
+  if (key === "name") return direction === "ascending" ? rows : rows.reverse();
+  if (key === "number") return direction === "descending" ? rows : rows.reverse();
+  const factor = direction === "ascending" ? 1 : -1;
+  return rows.sort((a, b) => factor * collator.compare(a.item[key], b.item[key]));
+}
+
 function value(item: BusinessListItem, key: BusinessSort["key"]) {
   if (key === "number") return item.category;
   if (key === "phone") return item.contactPhone || item.phone || "";

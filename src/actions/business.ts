@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { businessRequirements } from "@/lib/business-requirements";
+import { normalizeBusinessContacts } from "@/lib/business-contacts";
 import type { Business } from "@prisma/client";
 
 function normalizeWebsite(value?: string) {
@@ -58,8 +59,8 @@ async function prepareOwnedBusinessData(data: BusinessPayload, existing?: Busine
   const address = data.address.trim();
   const mapsUrl = normalizeMapsUrl(data.mapsUrl);
   const region = data.region?.trim() || "Chennai";
-  const contactPhone = data.contactPhone?.trim() || null;
-  const contactEmail = data.contactEmail?.trim() || null;
+  const contactPhone = normalizeBusinessContacts(data.contactPhone);
+  const contactEmail = normalizeBusinessContacts(data.contactEmail);
 
   if (!name || !category || !address) {
     return "한글 법인명, 업태, 주소는 필수입니다.";

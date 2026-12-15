@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileUp } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import type { MagazineIssue } from "@prisma/client";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
@@ -13,6 +12,11 @@ import { createMagazineIssue, updateMagazineIssue } from "@/actions/admin";
 import { magazineCoverImage, magazineMeta } from "@/data/dynamic-korean";
 import { sendMagazinePdf } from "@/lib/send-magazine-pdf";
 import { magazineCoverError } from "@/lib/magazine-size";
+import {
+  MAGAZINE_ACCEPT,
+  magazineDocumentError,
+  magazineDocumentType,
+} from "@/lib/magazine-document";
 
 export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
   const router = useRouter();
@@ -29,15 +33,14 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
     editorNote: initial?.editorNote ?? "",
     coverUrl: originalCover,
   });
-  const pdfInput = useRef<HTMLInputElement>(null);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!initial && !pdfFile) {
-      setError("PDF 파일을 선택해 주세요.");
+    if (!initial && !documentFile) {
+      setError("PDF 또는 Word 파일을 선택해 주세요.");
       return;
     }
     const fd = new FormData();
@@ -55,9 +58,11 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
 
     startTransition(async () => {
       try {
-        if (pdfFile) {
-          const message = await sendMagazinePdf(pdfFile, fd, setProgress);
+        if (documentFile && magazineDocumentType(documentFile) === "pdf") {
+          const message = await sendMagazinePdf(documentFile, fd, setProgress);
           if (message) return setError(message);
+        } else if (documentFile) {
+          fd.set("pdf", documentFile);
         }
         const issue = initial ? await updateMagazineIssue(initial.id, fd) : await createMagazineIssue(fd);
         if ("error" in issue) {
@@ -107,44 +112,21 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
           </div>
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
-              {initial ? "PDF 파일 교체 (선택)" : "PDF 파일 *"}
+              {initial ? "회보 파일 교체 (선택)" : "회보 파일 *"}
               {initial && <a href={initial.pdfUrl} target="_blank" rel="noopener noreferrer" className="ml-3 text-brand underline">현재 PDF 보기</a>}
             </p>
-            <div className="flex items-center gap-3">
-              <input
-                id="magazine-pdf"
-                ref={pdfInput}
-                type="file"
-                accept="application/pdf,.pdf"
-                disabled={isPending}
-                hidden
-                onChange={(e) => {
-                  setPdfFile(e.target.files?.[0] ?? null);
-                  setError(null);
-                }}
-              />
-              <Button
-                type="button"
-                className="shrink-0"
-                disabled={isPending}
-                onClick={() => pdfInput.current?.click()}
-                aria-describedby="magazine-pdf-name magazine-pdf-hint"
-              >
-                <FileUp className="h-4 w-4" aria-hidden />
-                PDF 파일 선택
-              </Button>
-              <span id="magazine-pdf-name" aria-live="polite" className="min-w-0 break-all text-sm">
-                {pdfFile?.name ?? (initial ? "기존 PDF 유지" : "선택한 파일 없음")}
-              </span>
-              {pdfFile && (
-                <button type="button" className="shrink-0 text-xs text-brand underline" onClick={() => {
-                  setPdfFile(null);
-                  setError(null);
-                  if (pdfInput.current) pdfInput.current.value = "";
-                }}>선택 취소</button>
-              )}
-            </div>
-            <p id="magazine-pdf-hint" className="mt-1 text-xs text-muted-foreground">최대 200MB · PDF 형식</p>
+            <AdminFileUpload
+              name="pdf"
+              accept={MAGAZINE_ACCEPT}
+              disabled={isPending}
+              buttonLabel="PDF · Word 파일 선택"
+              hint="PDF 최대 200MB · DOC, DOCX 최대 25MB · Word 문서는 PDF로 변환해 등록합니다."
+              validateFile={magazineDocumentError}
+              onFileChange={(file) => {
+                setDocumentFile(file);
+                setError(null);
+              }}
+            />
           </div>
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">표지 이미지 (선택)</label>
@@ -156,6 +138,7 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
               accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
               disabled={isPending}
               hint="권장 600×800px (3:4) · JPEG/PNG/WebP · 최대 25MB"
+              validateFile={magazineCoverError}
               onFileChange={(file) => {
                 setCoverFile(file);
                 setError(null);
@@ -178,6 +161,8 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
         <div className="mt-4 flex gap-2">
           <Button type="submit" disabled={isPending}>
             {progress !== null && progress < 100 ? `PDF 전송 중 ${progress}%`
+              : isPending && documentFile && magazineDocumentType(documentFile) !== "pdf"
+              ? "PDF 변환 및 저장 중…"
               : isPending ? "저장 중…" : initial ? "수정 저장" : "등록"}
           </Button>
           <Link href={backHref} className="inline-flex h-9 items-center rounded-[3px] border border-border px-3 text-sm hover:bg-muted">취소</Link>

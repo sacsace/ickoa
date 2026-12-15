@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Upload, X } from "lucide-react";
+import { FileUp, Upload, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type AdminFileUploadProps = {
@@ -9,6 +9,8 @@ type AdminFileUploadProps = {
   accept: string;
   disabled?: boolean;
   hint?: string;
+  buttonLabel?: string;
+  validateFile?: (file: File) => string | undefined;
   onFileChange?: (file: File | null) => void;
 };
 
@@ -22,6 +24,8 @@ export function AdminFileUpload({
   accept,
   disabled,
   hint,
+  buttonLabel,
+  validateFile,
   onFileChange,
 }: AdminFileUploadProps) {
   const inputId = useId();
@@ -29,12 +33,14 @@ export function AdminFileUpload({
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview);
   }, [preview]);
 
   function pickFile(next: File | null) {
+    setError(undefined);
     setFile(next);
     setPreview(next?.type.startsWith("image/") ? URL.createObjectURL(next) : null);
     onFileChange?.(next);
@@ -46,12 +52,35 @@ export function AdminFileUpload({
   }
 
   function handleFiles(files: FileList | null) {
-    const next = files?.[0] ?? null;
+    if (!files?.length || disabled) return;
+    const next = files[0];
+    const message = validateFile && files.length > 1
+      ? "파일을 한 번에 하나씩 선택해 주세요."
+      : validateFile?.(next);
+    if (message) {
+      pickFile(null);
+      setError(message);
+      return;
+    }
     pickFile(next);
   }
 
   return (
-    <div className="space-y-2">
+    <div
+      className={cn("space-y-2", dragOver && "bg-brand/5 ring-2 ring-brand")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!disabled && e.dataTransfer.types.includes("Files")) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        handleFiles(e.dataTransfer.files);
+      }}
+    >
       <input
         ref={inputRef}
         id={inputId}
@@ -59,27 +88,44 @@ export function AdminFileUpload({
         type="file"
         accept={accept}
         disabled={disabled}
-        className="sr-only"
+        hidden={!!buttonLabel}
+        className="peer sr-only"
         onChange={(e) => handleFiles(e.target.files)}
       />
 
-      {!file ? (
+      {buttonLabel ? (
+        <div className="flex items-center border border-dashed border-border bg-muted/30">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={buttonLabel}
+            aria-describedby={`${inputId}-description`}
+            onClick={() => inputRef.current?.click()}
+            className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-3 p-4 text-left hover:bg-brand/5 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 sm:flex-row sm:items-center"
+          >
+            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[3px] bg-brand px-4 text-sm font-semibold text-white">
+              <FileUp className="size-4" aria-hidden />
+              {buttonLabel}
+            </span>
+            <span id={`${inputId}-description`} className="min-w-0 text-sm" aria-live="polite">
+              <span className="block break-all font-medium">
+                {file ? `${file.name} · ${formatBytes(file.size)}` : "클릭하거나 파일을 여기에 끌어다 놓으세요"}
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>
+            </span>
+          </button>
+          {file && (
+            <button type="button" aria-label="파일 제거" disabled={disabled} onClick={() => pickFile(null)}
+              className="mr-2 shrink-0 p-2 text-muted-foreground hover:text-foreground">
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+      ) : !file ? (
         <label
           htmlFor={inputId}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!disabled) setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            if (disabled) return;
-            handleFiles(e.dataTransfer.files);
-          }}
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed border-border bg-muted/30 px-4 py-8 text-center transition-colors",
-            dragOver && "border-brand bg-brand/5",
+            "flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed border-border bg-muted/30 px-4 py-8 text-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
             disabled && "cursor-not-allowed opacity-50",
           )}
         >
@@ -116,6 +162,7 @@ export function AdminFileUpload({
           </div>
         </div>
       )}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     </div>
   );
 }

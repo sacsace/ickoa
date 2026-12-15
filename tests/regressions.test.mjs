@@ -191,6 +191,26 @@ test("Directory sorts by category and name descending before paging, and support
   assert.deepEqual(rows.map((row) => row.id), ["1", "2", "3"]);
 });
 
+test("Admin sorting keeps filtered row numbers stable across all four headers", () => {
+  const { sortAdminBusinesses } = require("@/lib/business-sort");
+  const items = Array.from({ length: 24 }, (_, index) => ({
+    id: String(index), name: "기업 " + (index + 1),
+    category: index % 2 ? "제조" : "유통", region: index % 2 ? "Chennai" : "Bengaluru",
+  }));
+  const sort = (key, direction = "ascending") => sortAdminBusinesses(items, { key, direction });
+  assert.equal(sort("number")[0].number, 1);
+  assert.equal(sort("number", "descending")[0].number, 24);
+  assert.equal(sort("name")[20].item.name, "기업 21");
+  assert.equal(sort("name", "descending")[0].item.name, "기업 24");
+  assert.equal(sort("name", "descending")[0].number, 1);
+  for (const key of ["category", "region"]) {
+    assert.equal(sort(key)[0].item.id, "0");
+    assert.equal(sort(key, "descending")[0].item.id, "1");
+    assert.equal(sort(key, "descending")[0].number, 23);
+  }
+  assert.equal(items[0].id, "0");
+});
+
 test("Business map uses place coordinates before the map center and excludes unresolved links", () => {
   const { parseLatLngFromMapsUrl, resolveBusinessCoords } = require("@/lib/google-maps-url");
   const mapsUrl = "https://www.google.com/maps/place/Office/@12.8,80.1,13z/data=!3d12.9!4d80.2";
@@ -245,6 +265,23 @@ test("The combined events menu retains every gallery destination once", () => {
   assert.deepEqual(menus[0].children.map((item) => item.href), [
     "/events", "/gallery", "/gallery?category=life", "/gallery?category=ickoa", "/gallery?category=clubs",
   ]);
+});
+
+test("Magazine uploads accept PDF and Word documents and reject mislabeled or oversized files", async () => {
+  const { magazineDocumentType, magazineDocumentError, magazineCoverError, MAX_MAGAZINE_BYTES } = require("@/lib/magazine-document");
+  const { prepareMagazinePdf } = require("@/lib/magazine-pdf");
+  for (const ext of ["DOC", "DocX", "pdf"]) {
+    const file = new File(["invalid data"], "회보." + ext);
+    assert.equal(magazineDocumentType(file), ext.toLowerCase());
+    assert.match(magazineCoverError(file), /이미지/);
+    await assert.rejects(prepareMagazinePdf(file), /유효한/);
+  }
+  const pdf = await prepareMagazinePdf(new File(["%PDF-1.7"], "창간호.PDF"));
+  assert.equal(pdf.filename, "창간호.pdf");
+  assert.equal(pdf.buffer.toString(), "%PDF-1.7");
+  assert.match(magazineDocumentError(new File(["data"], "file.docm")), /DOCX/);
+  assert.match(magazineDocumentError(new File([], "empty.pdf")), /빈 파일/);
+  assert.match(magazineDocumentError({ name: "big.docx", size: MAX_MAGAZINE_BYTES + 1 }), /25MB/);
 });
 
 test("Magazine files added at runtime support full and partial reads from the upload volume", async () => {
@@ -413,6 +450,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     const map = "https://maps.google.com/?q=13.02,80.17";
     assert.match((await submitBusiness(input)).error, /구글 맵/);
     assert.match((await submitBusiness({ ...input, mapsUrl: map })).error, /연락처/);
+    assert.match((await submitBusiness({ ...input, mapsUrl: map, contactPhone: ", ,", contactEmail: "，" })).error, /연락처/);
     const item = await prisma.business.create({
       data: { ...input, mapsUrl: null, description: "기존 별칭", hideContactPhone: true, hideContactEmail: true },
     });
@@ -430,6 +468,13 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(complete.contactEmail, "office@example.com");
     assert.match((await updateOwnedBusiness(item.id, { ...input, mapsUrl: map })).error, /연락처/);
     assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: item.id } })).contactEmail, complete.contactEmail);
+    const multiple = await updateOwnedBusiness(item.id, {
+      ...input, mapsUrl: map, contactPhone: "123, +91 123 45, 010-2345", contactEmail: "a@example.com,b@example.com",
+    });
+    assert.equal(multiple.contactPhone, "123, +91 123 45, 010-2345");
+    assert.equal(multiple.contactEmail, "a@example.com, b@example.com");
+    assert.equal(multiple.hideContactPhone, true);
+    assert.equal(multiple.hideContactEmail, true);
   });
 
   await t.test("Admin edits preserve omitted business privacy settings and honor explicit changes", async (t) => {
@@ -469,6 +514,14 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
         assert.equal(item[key], null, key);
       }
     }
+    const multiple = await admin.updateBusiness(created.id, {
+      ...input, contactPhone: "  555-0100, ,+91 123 456, ", contactEmail: "test@example.com， office@example.com  ",
+    });
+    assert.equal(multiple.contactPhone, "555-0100, +91 123 456");
+    assert.equal(multiple.phone, multiple.contactPhone);
+    assert.equal(multiple.contactEmail, "test@example.com, office@example.com");
+    assert.equal(businessForViewer(multiple).contactPhone, null);
+    assert.equal(businessForViewer(multiple).contactEmail, null);
     const changed = await admin.updateBusiness(created.id, { ...input, hideContactEmail: false });
     assert.equal(businessForViewer(changed).contactEmail, input.contactEmail);
     assert.equal(businessForViewer(changed).contactPhone, null);

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { MapPin, Phone, Globe, ExternalLink } from "lucide-react";
 import { GoogleBusinessMap } from "@/components/maps/google-business-map";
+import { BusinessContactLinks } from "@/components/business/business-contact-links";
 import { ListSearchInput } from "@/components/ui/list-search";
 import { matchesQuery } from "@/lib/list-search";
 
@@ -115,7 +116,7 @@ export function BusinessMapClient({
                 {selected.phone ? (
                   <div className="flex items-start gap-2">
                     <Phone className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span className="min-w-0 break-all">{selected.phone}</span>
+                    <BusinessContactLinks value={selected.phone} type="tel" />
                   </div>
                 ) : null}
                 {selected.website ? (

@@ -13,6 +13,14 @@ npm run dev
 - 사이트: http://localhost:3700
 - Health Check: http://localhost:3700/api/health
 
+### 한인회보 문서 등록 및 수정
+
+관리자 한인회보 메뉴에서 PDF, DOC, DOCX 중 한 파일을 선택하거나 끌어다 놓습니다. PDF는 최대 200MB까지 분할 전송합니다. Word 문서와 표지 이미지는 함께 전송하므로 합계 25MB 이내로 준비하세요. Word 문서는 서버에서 PDF로 변환한 후 PDF만 보관합니다. 변환한 PDF의 크기도 25MB 이하여야 하며, 글꼴에 따라 줄바꿈이 달라질 수 있습니다.
+
+Docker 실행 이미지에는 LibreOffice Writer와 한글 글꼴이 포함됩니다. 로컬에서 Word 변환을 사용하려면 LibreOffice를 설치하고 필요한 경우 `LIBREOFFICE_PATH`에 `soffice` 실행 파일의 경로를 지정합니다. PDF를 직접 등록할 때는 변환기가 필요 없습니다.
+
+목록의 **수정** 또는 상세 화면의 **수정하기**를 누르면 기존 정보를 변경할 수 있습니다. 호수를 변경하면 공개 주소도 새 호수에 맞춰 변경됩니다. 표지 이미지 URL을 지우고 저장하면 PDF 첫 페이지가 표지가 됩니다.
+
 ### 회귀 테스트
 
 Node.js 22에서 `npm test`를 실행하면 행사 시간 변환과 DB 점검 스크립트를 검사합니다.

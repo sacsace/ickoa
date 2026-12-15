@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { sortAdminBusinesses, type AdminBusinessSort } from "@/lib/business-sort";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminEmptyRow } from "@/components/admin/admin-board-ui";
@@ -11,7 +13,6 @@ import {
   AdminListPaginationFooter,
   AdminTableShell,
   ADMIN_TABLE_ROW_CLASS,
-  adminListRowNumber,
   useAdminList,
 } from "@/components/admin/admin-list-controls";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,13 @@ type Item = {
   region: string;
   address: string;
 };
+
+const columns = [
+  ["number", "번호", "w-16"],
+  ["name", "기업명", ""],
+  ["category", "업종", "w-24"],
+  ["region", "지역", "w-28"],
+] as const;
 
 export function AdminBusinessesList({
   items,
@@ -47,6 +55,16 @@ export function AdminBusinessesList({
     [],
   );
   const list = useAdminList(categoryFiltered, getSearchText);
+  const [sort, setSort] = useState<AdminBusinessSort>({ key: "name", direction: "ascending" });
+  const rows = useMemo(() => sortAdminBusinesses(list.filtered, sort), [list.filtered, sort]);
+
+  function sortBy(key: AdminBusinessSort["key"]) {
+    setSort({
+      key,
+      direction: sort.key === key && sort.direction === "ascending" ? "descending" : "ascending",
+    });
+    list.setPage(1);
+  }
 
   const categories = useMemo(() => {
     const fromData = Array.from(new Set(items.map((i) => i.category)));
@@ -91,7 +109,7 @@ export function AdminBusinessesList({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setCategory(null)}
+                onClick={() => { setCategory(null); list.setPage(1); }}
                 className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                   category === null
                     ? "bg-foreground text-background"
@@ -104,7 +122,10 @@ export function AdminBusinessesList({
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setCategory((prev) => (prev === cat ? null : cat))}
+                  onClick={() => {
+                    setCategory((prev) => (prev === cat ? null : cat));
+                    list.setPage(1);
+                  }}
                   className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                     category === cat
                       ? "bg-foreground text-background"
@@ -122,15 +143,27 @@ export function AdminBusinessesList({
         <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50">
-              <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">번호</th>
-              <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">기업명</th>
-              <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">업종</th>
-              <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">지역</th>
+              {columns.map(([key, label, width]) => {
+                const active = sort.key === key;
+                const Icon = !active ? ArrowUpDown : sort.direction === "ascending" ? ArrowUp : ArrowDown;
+                return (
+                  <th key={key} scope="col" aria-sort={active ? sort.direction : undefined} className={width}>
+                    <button
+                      type="button"
+                      onClick={() => sortBy(key)}
+                      className={`flex w-full items-center gap-1 whitespace-nowrap py-2.5 font-medium hover:bg-muted focus-visible:outline-offset-[-2px] ${key === "name" ? "px-3" : "justify-center"} ${active ? "text-brand" : "text-muted-foreground"}`}
+                    >
+                      {label}
+                      <Icon aria-hidden className={`size-3.5 ${active ? "" : "opacity-50"}`} />
+                    </button>
+                  </th>
+                );
+              })}
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
             </tr>
           </thead>
           <tbody>
-            {list.visible.map((item, index) => (
+            {list.pageItems(rows).map(({ item, number }) => (
               <tr
                 key={item.id}
                 className={`${ADMIN_TABLE_ROW_CLASS} group cursor-pointer`}
@@ -142,12 +175,7 @@ export function AdminBusinessesList({
                 }}
               >
                 <td className="px-3 py-3 text-center text-muted-foreground">
-                  {adminListRowNumber(
-                    list.filteredCount,
-                    index,
-                    list.viewMode,
-                    list.page,
-                  )}
+                  {number}
                 </td>
                 <td className="max-w-[360px] truncate px-3 py-3" title={`${item.name} · ${item.address}`}>
                   <Link
@@ -184,7 +212,7 @@ export function AdminBusinessesList({
                 </td>
               </tr>
             ))}
-            {list.visible.length === 0 && (
+            {rows.length === 0 && (
               <AdminEmptyRow
                 colSpan={5}
                 message={items.length === 0 ? "등록된 기업이 없습니다." : "검색 결과가 없습니다."}

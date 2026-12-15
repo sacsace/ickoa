@@ -38,10 +38,11 @@ export function useAdminList<T>(items: T[], getSearchText: (item: T) => string) 
 
   const page = Math.min(requestedPage, totalPages);
 
-  const visible =
-    viewMode === "all"
-      ? filtered
-      : filtered.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
+  function pageItems<Row>(rows: Row[]) {
+    return viewMode === "all"
+      ? rows
+      : rows.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
+  }
 
   return {
     query,
@@ -58,7 +59,8 @@ export function useAdminList<T>(items: T[], getSearchText: (item: T) => string) 
     setPage,
     totalPages,
     filtered,
-    visible,
+    pageItems,
+    visible: pageItems(filtered),
     filteredCount: filtered.length,
     totalCount: items.length,
   };
