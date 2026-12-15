@@ -19,6 +19,8 @@ export function ListSearchInput({
         aria-label={placeholder}
         placeholder={placeholder}
         autoComplete="off"
+        // Extensions can add attributes such as data-sharkid before hydration.
+        suppressHydrationWarning
         {...(onQueryChange
           ? { value: query, onChange: (event) => onQueryChange(event.target.value) }
           : { defaultValue: query })}

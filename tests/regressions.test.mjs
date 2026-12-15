@@ -11,6 +11,16 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("Photo and PDF swipes require a deliberate horizontal movement", () => {
+  const { swipeStep } = require("@/lib/use-page-swipe");
+  assert.equal(swipeStep(-80, 14), 1);
+  assert.equal(swipeStep(48, -10), -1);
+  assert.equal(swipeStep(0, 0), 0);
+  assert.equal(swipeStep(-47, 0), 0);
+  assert.equal(swipeStep(60, 60), 0);
+  assert.equal(swipeStep(-70, -180), 0);
+});
+
 test("Album paste reads images once, preserves text paste and validates the whole selection", () => {
   const { clipboardMedia, galleryImageError } = require("@/lib/gallery-images");
   const png = new File(["png"], "image.png", { type: "image/png" });

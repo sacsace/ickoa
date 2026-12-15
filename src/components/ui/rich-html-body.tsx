@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { isHtmlContent, sanitizePostHtml } from "@/lib/sanitize-html";
 import { cn } from "@/lib/utils";
@@ -17,11 +17,21 @@ export function RichHtmlBody({
   className?: string;
   plainClassName?: string;
 }) {
-  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(
-    null,
-  );
+  const [preview, setPreview] = useState<{
+    images: { src: string; alt: string }[];
+    index: number;
+  } | null>(null);
+  const html = useMemo(() => isHtmlContent(content) ? sanitizePostHtml(content) : null, [content]);
 
-  if (!isHtmlContent(content)) {
+  function stepImage(step: -1 | 1) {
+    setPreview((current) => {
+      if (!current) return null;
+      const count = current.images.length;
+      return { ...current, index: (current.index + step + count) % count };
+    });
+  }
+
+  if (html === null) {
     return (
       <p
         className={
@@ -37,23 +47,27 @@ export function RichHtmlBody({
     <>
       <div
         className={cn("rich-content min-w-0 max-w-full overflow-x-auto", defaultClassName, className)}
-        dangerouslySetInnerHTML={{ __html: sanitizePostHtml(content) }}
+        dangerouslySetInnerHTML={{ __html: html }}
         onClick={(e) => {
           const target = e.target;
           if (!(target instanceof HTMLImageElement)) return;
-          const src = target.currentSrc || target.src;
-          if (!src) return;
+          const images = Array.from(e.currentTarget.querySelectorAll("img")).filter((img) => img.currentSrc || img.src);
+          const index = images.indexOf(target);
+          if (index === -1) return;
           e.preventDefault();
           setPreview({
-            src,
-            alt: target.alt || "이미지 미리보기",
+            index,
+            images: images.map((img) => ({
+              src: img.currentSrc || img.src,
+              alt: img.alt || "이미지 미리보기",
+            })),
           });
         }}
       />
       {preview ? (
         <ImageLightbox
-          src={preview.src}
-          alt={preview.alt}
+          {...preview.images[preview.index]}
+          onStep={preview.images.length > 1 ? stepImage : undefined}
           onClose={() => setPreview(null)}
         />
       ) : null}

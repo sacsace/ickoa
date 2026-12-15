@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { ListSearchInput } from "@/components/ui/list-search";
 import { matchesQuery } from "@/lib/list-search";
 import { isGalleryVideo } from "@/lib/gallery-images";
+import { usePageSwipe } from "@/lib/use-page-swipe";
 import { GalleryThumbnail } from "./gallery-thumbnail";
 
 const GALLERY_CATEGORIES = ["life", "ickoa", "clubs"] as const;
@@ -84,12 +85,17 @@ function Lightbox({
   const photo = photos[index]!;
   const { locale } = useLocale();
   const isKo = locale === "ko";
+  const swipe = usePageSwipe(photos.length > 1 ? (step) => {
+    if (step === 1) onNext();
+    else onPrev();
+  } : undefined);
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4"
+      {...swipe}
       onClick={onClose}
     >
       <button aria-label={isKo ? "닫기" : "Close"} onClick={onClose} className="absolute right-6 top-6 z-10 text-white/60 hover:text-white">

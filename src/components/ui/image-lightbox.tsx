@@ -2,28 +2,35 @@
 
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import { usePageSwipe } from "@/lib/use-page-swipe";
 
 export function ImageLightbox({
   src,
   alt = "이미지 미리보기",
   onClose,
+  onStep,
 }: {
   src: string;
   alt?: string;
   onClose: () => void;
+  onStep?: (step: -1 | 1) => void;
 }) {
+  const swipe = usePageSwipe(onStep);
+
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") onStep?.(-1);
+      if (e.key === "ArrowRight") onStep?.(1);
     }
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, onStep]);
 
   return (
     <div
@@ -31,6 +38,7 @@ export function ImageLightbox({
       aria-modal
       aria-label={alt}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
+      {...swipe}
       onClick={onClose}
     >
       <button

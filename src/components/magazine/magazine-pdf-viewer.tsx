@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePageSwipe } from "@/lib/use-page-swipe";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
@@ -133,6 +134,13 @@ export function MagazinePdfViewer({
     if (numPages === 0) return;
     setPage(Math.min(numPages, Math.max(1, next)));
   };
+
+  // When enlarged, horizontal movement pans the document instead.
+  const swipe = usePageSwipe(
+    numPages > 1 && !loading && !error && userZoom <= 1
+      ? (step) => goToPage(page + step)
+      : undefined,
+  );
 
   const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
@@ -270,6 +278,7 @@ export function MagazinePdfViewer({
 
       <div
         ref={viewerRef}
+        {...swipe}
         className="min-h-0 flex-1 overflow-auto px-4 py-4"
       >
         <div className="w-full">
