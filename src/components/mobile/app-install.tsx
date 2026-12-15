@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
-import { X } from "lucide-react";
+import { EllipsisVertical, Share, SquarePlus, X } from "lucide-react";
 import { useLocale } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
 
@@ -115,53 +115,78 @@ export function AppInstall() {
 
   if (!visible) return null;
 
+  const ios = platform === "ios";
+  const MenuIcon = ios ? Share : EllipsisVertical;
+
   return (
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl backdrop:bg-black/50"
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
+      className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[95dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[20px] border-0 bg-card p-0 text-card-foreground backdrop:touch-none backdrop:bg-black/35 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-6"
     >
-      <div className="flex items-start justify-between">
-        <Image src="/app-icons/kaic-192.png" alt="" width={52} height={52} unoptimized className="rounded-xl" />
-        <button
-          type="button"
-          aria-label={ko ? "닫기" : "Close"}
-          className="-mr-2 -mt-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted"
-          onClick={dismiss}
-        >
-          <X aria-hidden="true" className="size-5" />
-        </button>
-      </div>
-      <h2 id={titleId} className="mt-4 text-xl font-bold">
-        {ko ? "첸나이 한인회 앱 설치" : "Install the KAIC app"}
-      </h2>
-      <p id={descriptionId} className="mt-2 text-sm leading-relaxed text-muted-foreground">
-        {ko ? "스마트폰 홈 화면에서 한인회 공지와 소식을 바로 확인하세요."
-          : "Open KAIC news and announcements directly from your Home Screen."}
-      </p>
-      {!prompt && (
-        <p className="mt-4 rounded-lg bg-muted p-3 text-sm leading-relaxed">
-          {platform === "ios"
-            ? ko ? "Safari에서 공유 버튼을 누른 후 ‘홈 화면에 추가’를 선택하세요." : "In Safari, tap Share, then Add to Home Screen."
-            : ko ? "브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요." : "In your browser menu, select Install app or Add to Home screen."}
-        </p>
-      )}
-      <div className="mt-5 flex gap-2">
+      <div className="px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] break-keep">
+        <div className="flex items-center gap-3">
+          <Image src="/app-icons/kaic-192.png" alt="" width={48} height={48} unoptimized className="shrink-0 rounded-full bg-white" />
+          <div className="flex-1">
+            <h2 id={titleId} tabIndex={-1} className="font-display text-lg font-bold leading-snug outline-none">
+              {ko ? "첸나이 한인회 앱" : "KAIC app"}
+            </h2>
+            <p id={descriptionId} className="mt-0.5 text-sm text-muted-foreground">
+              {ko ? "홈 화면에서 바로 열기" : "Add to Home Screen"}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label={ko ? "닫기" : "Close"}
+            className="-mr-3 grid size-12 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted focus-visible:outline-2 focus-visible:outline-brand"
+            onClick={dismiss}
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
         {prompt ? (
-          <>
-            <Button type="button" size="lg" variant="ghost" onClick={dismiss}>
+          <div className="mt-5 flex gap-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-12 flex-1 rounded-lg px-2 text-base active:opacity-75"
+              onClick={dismiss}
+            >
               {ko ? "나중에" : "Not now"}
             </Button>
-            <Button type="button" size="lg" className="flex-1" disabled={busy} onClick={() => void install()}>
-              {ko ? "앱 설치" : "Install app"}
+            <Button
+              type="button"
+              className="h-12 flex-[2] rounded-lg px-2 text-base text-background active:opacity-75"
+              disabled={busy}
+              onClick={() => void install()}
+            >
+              {busy ? (ko ? "설치 확인 중…" : "Please wait…") : (ko ? "앱 설치" : "Install app")}
             </Button>
-          </>
+          </div>
         ) : (
-          <Button type="button" size="lg" className="w-full" onClick={dismiss}>
-            {ko ? "확인" : "Got it"}
-          </Button>
+          <ol className="mt-4 space-y-3 border-t border-border pt-4 text-[15px] leading-6">
+            <li className="flex items-start gap-3">
+              <MenuIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
+              <span>
+                {ios
+                  ? ko ? <>Safari에서 <strong>공유</strong> 버튼을 누르세요.</> : <>Tap <strong>Share</strong> in Safari.</>
+                  : ko ? <>브라우저 <strong>메뉴</strong>를 여세요.</> : <>Open the browser <strong>menu</strong>.</>}
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <SquarePlus aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
+              <span>
+                {ko ? (
+                  <>{!ios && <><strong>앱 설치</strong> 또는 </>}<strong>‘홈 화면에 추가’</strong>를 선택하세요.</>
+                ) : (
+                  <>Select {!ios && <><strong>Install app</strong> or </>}<strong>Add to Home Screen</strong>.</>
+                )}
+              </span>
+            </li>
+          </ol>
         )}
       </div>
     </dialog>
