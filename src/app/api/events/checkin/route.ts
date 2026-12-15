@@ -1,40 +1,49 @@
-import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { adminHasRole } from "@/lib/session-kind";
+import { eventAccountId } from "@/lib/event-roster";
+import { z } from "zod";
+
+const scan = z.object({
+  qrCode: z.string().trim().min(1).max(128),
+  eventId: z.string().trim().min(1).max(128).optional(),
+  action: z.enum(["verify", "checkin"]).default("checkin"),
+});
 
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!adminHasRole(session, ["SUPER_ADMIN", "EVENT_ADMIN"])) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const createdById = await eventAccountId();
+  if (!createdById) return NextResponse.json({ error: "로그인해 주세요." }, { status: 401 });
 
-  const payload = await request.json().catch(() => null);
-  const qrCode = typeof payload?.qrCode === "string" ? payload.qrCode.trim() : "";
-  if (!qrCode) return NextResponse.json({ error: "Invalid QR code" }, { status: 400 });
-
-  // qrCode is unique. Only one concurrent scan can change checkedIn from false to true.
-  const [result, registration] = await prisma.$transaction([
-    prisma.eventRegistration.updateMany({
-      where: { qrCode, checkedIn: false },
-      data: { checkedIn: true },
-    }),
-    prisma.eventRegistration.findUnique({
-      where: { qrCode },
-      include: {
-        event: true,
-        user: { select: { id: true, name: true, email: true } },
-      },
-    }),
-  ]);
-
+  const input = scan.safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "QR 코드를 확인해 주세요." }, { status: 400 });
+  const { qrCode, eventId, action } = input.data;
+  const where = { qrCode, eventId, event: { createdById } };
+  const registration = await prisma.eventRegistration.findFirst({
+    where,
+    select: {
+      name: true, checkedIn: true,
+      event: { select: { title: true } },
+      user: { select: { name: true } },
+    },
+  });
   if (!registration) {
-    return NextResponse.json({ error: "Invalid QR code" }, { status: 404 });
+    const error = eventId ? "이 행사에 등록된 QR 코드가 아닙니다." : "직접 만든 행사에 등록된 QR 코드만 확인할 수 있습니다.";
+    return NextResponse.json({ error }, { status: 404 });
+  }
+  const result = {
+    name: registration.name ?? registration.user.name ?? "이름 없음",
+    event: registration.event,
+    checkedIn: registration.checkedIn,
+  };
+  if (action === "verify") return NextResponse.json(result);
+
+  // Repeat both ownership and status predicates at write time, including for concurrent scans.
+  const updated = await prisma.eventRegistration.updateMany({
+    where: { ...where, checkedIn: false },
+    data: { checkedIn: true },
+  });
+  if (updated.count === 0) {
+    return NextResponse.json({ error: "이미 체크인한 참가자입니다." }, { status: 400 });
   }
 
-  if (result.count === 0) {
-    return NextResponse.json({ error: "Already checked in", registration }, { status: 400 });
-  }
-
-  return NextResponse.json(registration);
+  return NextResponse.json({ ...result, checkedIn: true });
 }

@@ -18,6 +18,7 @@ export type MagazineArticle = {
 };
 
 export type MagazineIssue = {
+  mine?: boolean;
   id: string;
   volume: number;
   title: string;

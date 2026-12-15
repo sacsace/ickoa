@@ -67,7 +67,7 @@ export function PostForm({ boardSlug, mode, post }: PostFormProps) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="제목"
-          className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+          className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
           required
         />
         <ContentEditor value={content} onChange={setContent} placeholder="내용" />

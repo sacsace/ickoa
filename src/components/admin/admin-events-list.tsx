@@ -17,13 +17,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteEvent } from "@/actions/admin";
 import { EVENT_TIME_ZONE } from "@/lib/event-time";
+import { registrationLabels } from "@/lib/event-status";
 
 type EventItem = {
   id: string;
   title: string;
   date: Date;
-  location: string;
   maxAttendees: number;
+  status: keyof typeof registrationLabels;
+  location: string;
   _count: { registrations: number };
 };
 
@@ -96,6 +98,7 @@ export function AdminEventsList({ events }: { events: EventItem[] }) {
                 </td>
                 <td className="px-3 py-3 text-center text-muted-foreground">
                   {item._count.registrations}/{item.maxAttendees}
+                  <p className="whitespace-nowrap text-xs">{registrationLabels[item.status]}</p>
                 </td>
                 <td className="px-3 py-3 text-center">
                   <div className="inline-flex items-center gap-2">

@@ -6,6 +6,7 @@ export type GalleryPhoto = {
 };
 
 export type GalleryAlbum = {
+  mine?: boolean;
   id: string;
   albumDate?: string;
   title: string;

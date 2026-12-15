@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 
 /** 동호회 URL용 — 비ASCII 슬러그는 라우팅 문제가 있어 ASCII만 사용 */
 export function slugifyClub(name: string) {
@@ -76,14 +76,15 @@ export async function requireSiteUser() {
 
 /** 소개 수정·삭제는 그룹장(등록자) 또는 사이트 최고관리자 */
 export async function requireClubLeader(clubId: string) {
-  const session = await requireSiteUser();
+  const actor = getContentActor(await auth());
+  if (!actor) throw new Error("Unauthorized");
   const club = await prisma.club.findUnique({
     where: { id: clubId },
     select: { leaderId: true, slug: true },
   });
   if (!club) throw new Error("동호회를 찾을 수 없습니다.");
-  if (!canManageSiteResource(session.user, club.leaderId)) {
+  if (!canManageSiteResource(actor, club.leaderId)) {
     throw new Error("동호회 그룹장만 할 수 있습니다.");
   }
-  return { session, club };
+  return club;
 }

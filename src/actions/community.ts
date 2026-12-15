@@ -13,7 +13,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { plainTextFromHtml, sanitizePostHtml } from "@/lib/sanitize-html";
 import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { absoluteUrl } from "@/lib/seo";
 import { getOrCreateMailSetting, sendSiteMail } from "@/lib/mail";
 
@@ -262,9 +262,11 @@ export async function deleteClubIntro(clubId: string) {
 }
 
 function revalidateCommunity(boardSlug: string, postId?: string) {
+  revalidatePath("/admin/posts");
   revalidatePath("/community");
   revalidatePath(`/community/${boardSlug}`);
   if (postId) {
+    revalidatePath(`/admin/posts/${postId}`);
     revalidatePath(`/community/${boardSlug}/${postId}`);
   }
 }
@@ -297,7 +299,7 @@ export async function createPost(boardSlug: string, title: string, content: stri
 
 export async function updatePost(postId: string, title: string, content: string) {
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) throw new Error("Unauthorized");
 
   const trimmedTitle = title.trim();
@@ -326,7 +328,7 @@ export async function updatePost(postId: string, title: string, content: string)
 
 export async function deleteOwnPost(postId: string) {
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) throw new Error("Unauthorized");
 
   const existing = await prisma.post.findUnique({
@@ -341,4 +343,22 @@ export async function deleteOwnPost(postId: string) {
   await prisma.post.delete({ where: { id: postId } });
   revalidateCommunity(existing.board.slug, postId);
   return { boardSlug: existing.board.slug };
+}
+
+export async function moderateComment(commentId: string, change: { content: string } | { remove: true }) {
+  const actor = getContentActor(await auth());
+  if (!actor) throw new Error("Unauthorized");
+  const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { authorId: true } });
+  if (!comment || !canManageSiteResource(actor, comment.authorId)) throw new Error("Forbidden");
+  const select = { post: { select: { id: true, board: { select: { slug: true } } } } };
+  const where = { id: commentId, authorId: comment.authorId };
+  if ("remove" in change && change.remove === true) {
+    const { post } = await prisma.comment.delete({ where, select });
+    revalidateCommunity(post.board.slug, post.id);
+    return;
+  }
+  const content = "content" in change ? change.content.trim() : "";
+  if (!content || content.length > 3000) throw new Error("댓글은 1~3,000자로 입력해 주세요.");
+  const { post } = await prisma.comment.update({ where, data: { content }, select });
+  revalidateCommunity(post.board.slug, post.id);
 }

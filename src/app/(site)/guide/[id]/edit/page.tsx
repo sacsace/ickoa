@@ -3,8 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { GuideForm } from "@/components/guide/guide-form";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
 import { guideListPath, guideWriteLabel } from "@/data/guide";
 import { isInterpreterCategory } from "@/lib/interpreter-guide";
@@ -25,7 +24,7 @@ export default async function EditGuidePage({
 }) {
   const { id } = await params;
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) {
     redirect(`/login?callbackUrl=${encodeURIComponent(`/guide/${id}/edit`)}`);
   }

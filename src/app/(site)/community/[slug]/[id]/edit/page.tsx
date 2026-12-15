@@ -3,8 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PostForm } from "@/components/community/post-form";
 import { getPost } from "@/lib/data";
 import { auth } from "@/lib/auth";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,7 @@ export default async function EditPostPage({
 }) {
   const { slug, id } = await params;
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) {
     redirect(
       `/login?callbackUrl=${encodeURIComponent(`/community/${slug}/${id}/edit`)}`,

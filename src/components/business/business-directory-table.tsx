@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, MapPin, Phone, Globe, Mail, ExternalLink, X, User } from "lucide-react";
 import type { BusinessSort } from "@/lib/business-sort";
 import { Button } from "@/components/ui/button";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { deleteOwnedBusiness } from "@/actions/business";
 
@@ -361,6 +362,7 @@ export function BusinessDirectoryTable({
                   </span>
                 </td>
                 <td className="truncate px-3 py-3 font-semibold text-foreground" title={biz.name}>
+                  <OwnEntry mine={!!currentUserId && currentUserId === biz.ownerId} />
                   {biz.name}
                 </td>
                 <td className="truncate px-3 py-3 text-muted-foreground" title={address}>

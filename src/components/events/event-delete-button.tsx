@@ -27,7 +27,7 @@ export function EventDeleteButton({ eventId, title }: { eventId: string; title: 
       <AdminConfirmDialog
         open={open}
         title="행사 삭제"
-        description={`「${title}」 행사를 삭제합니다.`}
+        description={`「${title}」 행사와 참가 신청 기록이 모두 삭제됩니다. 접수만 마감하려면 수정 화면에서 ‘접수 마감’을 선택하세요.`}
         confirmLabel="삭제"
         destructive
         loading={isPending}

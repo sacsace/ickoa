@@ -3,6 +3,9 @@ import Image from "next/image";
 import { PageHeader } from "@/components/ui/page-header";
 import { RichHtmlBody } from "@/components/ui/rich-html-body";
 import { ShareBar } from "@/components/ui/share-bar";
+import { NewsActions } from "@/components/admin/news-actions";
+import { auth } from "@/lib/auth";
+import { getContentActor, isSiteSuperuser } from "@/lib/site-permissions";
 import { prisma } from "@/lib/prisma";
 import { newsTypeOf } from "@/lib/news-type";
 import { formatNoticeDate, noticeDateInput } from "@/lib/notice-date";
@@ -40,7 +43,9 @@ export default async function NewsDetailPage({
 
   const inlineImage = firstImageSrcFromHtml(news.content);
   const downloadSrc = inlineImage || news.image;
-  const isNotice = newsTypeOf(news) === "notice";
+  const type = newsTypeOf(news);
+  const isNotice = type === "notice";
+  const manageAll = isSiteSuperuser(getContentActor(await auth()));
 
   return (
     <>
@@ -62,7 +67,10 @@ export default async function NewsDetailPage({
               </time>
             )}
           </div>
-          <ShareBar title={news.title} path={`/news/${news.id}`} imageSrc={downloadSrc} />
+          <div className="flex flex-wrap items-center gap-4">
+            {manageAll && <NewsActions id={news.id} title={news.title} type={type} />}
+            <ShareBar title={news.title} path={`/news/${news.id}`} imageSrc={downloadSrc} />
+          </div>
         </div>
         {news.image && news.image !== inlineImage && (
           <div className="relative mb-8 aspect-[16/9] overflow-hidden rounded-2xl">

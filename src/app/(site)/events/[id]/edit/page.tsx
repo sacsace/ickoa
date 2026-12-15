@@ -3,9 +3,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EventForm } from "@/components/events/event-form";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
+import { eventSchedule } from "@/lib/event-status";
 
 export const dynamic = "force-dynamic";
 
@@ -33,12 +33,15 @@ export default async function EditEventPage({
 }) {
   const { id } = await params;
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) {
     redirect(`/login?callbackUrl=${encodeURIComponent(`/events/${id}/edit`)}`);
   }
 
-  const event = await prisma.event.findUnique({ where: { id } });
+  const event = await prisma.event.findUnique({
+    where: { id },
+    include: { _count: { select: { registrations: true } } },
+  });
   if (!event) notFound();
   if (!canManageSiteResource(siteUser, event.createdById)) {
     redirect(`/events/${id}`);
@@ -60,8 +63,8 @@ export default async function EditEventPage({
             description: event.description,
             location: event.location,
             mapsUrl: event.mapsUrl,
-            date: event.date,
-            maxAttendees: event.maxAttendees,
+            ...eventSchedule(event),
+            registrationCount: event._count.registrations,
             image: event.image,
           }}
         />

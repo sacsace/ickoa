@@ -18,7 +18,7 @@ type PostDetail = {
   board: { name: string; slug: string };
 };
 
-export function AdminPostsDetail({ post }: { post: PostDetail }) {
+export function AdminPostsDetail({ post, canEdit }: { post: PostDetail; canEdit: boolean }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -39,6 +39,9 @@ export function AdminPostsDetail({ post }: { post: PostDetail }) {
       </article>
       <div className="mt-4 flex gap-2">
         <Link href="/admin/posts"><Button size="sm" variant="outline">목록</Button></Link>
+        {canEdit && (
+          <Link href={`/community/${post.board.slug}/${post.id}/edit`} className="inline-flex h-8 items-center rounded-[3px] bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-dark">수정</Link>
+        )}
         <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" disabled={isPending} onClick={() => setDeleteOpen(true)}>삭제</Button>
       </div>
       <AdminConfirmDialog open={deleteOpen} title="게시글 삭제" description={`「${post.title}」 게시글을 삭제합니다.`} confirmLabel="삭제" destructive loading={isPending} onConfirm={() => startTransition(async () => { await deletePost(post.id); router.push("/admin/posts"); router.refresh(); })} onCancel={() => setDeleteOpen(false)} />

@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { businessRequirements } from "@/lib/business-requirements";
 import type { Business } from "@prisma/client";
 
@@ -108,7 +107,7 @@ async function prepareOwnedBusinessData(data: BusinessPayload, existing?: Busine
 
 async function requireBusinessOwner(businessId: string) {
   const session = await auth();
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   if (!siteUser) {
     throw new Error("로그인이 필요합니다.");
   }

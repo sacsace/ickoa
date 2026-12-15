@@ -3,8 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ClubIntroForm } from "@/components/clubs/club-intro-form";
 import { auth } from "@/lib/auth";
 import { getClubBySlug } from "@/lib/clubs";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +32,7 @@ export default async function ClubEditPage({
   const club = await getClubBySlug(slug);
   if (!club) notFound();
 
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   const loginHref = `/login?callbackUrl=${encodeURIComponent(`/clubs/${slug}/edit`)}`;
   if (!siteUser) {
     redirect(loginHref);

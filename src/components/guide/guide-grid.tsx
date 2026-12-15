@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { GuideDeleteButton } from "@/components/guide/guide-delete-button";
 import { guideWriteLabel } from "@/data/guide";
 import {
@@ -136,6 +137,7 @@ function InterpreterList({
                     href={`/guide/${guide.id}`}
                     className="font-medium text-foreground hover:underline"
                   >
+                    <OwnEntry mine={!!currentUserId && currentUserId === guide.createdById} />
                     {profile.name || guide.title}
                   </Link>
                 </td>
@@ -241,6 +243,7 @@ function GuideItemList({
                     href={`/guide/${guide.id}`}
                     className="font-medium text-foreground hover:underline"
                   >
+                    <OwnEntry mine={!!currentUserId && currentUserId === guide.createdById} />
                     {guide.title}
                   </Link>
                 </td>

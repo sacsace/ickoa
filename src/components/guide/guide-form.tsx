@@ -86,7 +86,7 @@ function GuideArticleForm({ category, categorySlug, initial }: GuideFormProps) {
           <input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             required
           />
         </div>
@@ -103,7 +103,7 @@ function GuideArticleForm({ category, categorySlug, initial }: GuideFormProps) {
           <input
             value={form.region}
             onChange={(e) => setForm({ ...form, region: e.target.value })}
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
           />
         </div>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
@@ -10,6 +11,51 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
+
+test("Event signups use Chennai time, an inclusive start and an exclusive deadline", () => {
+  const { parseSchedule, registrationStatus } = require("@/lib/event-status");
+  const input = {
+    date: "2027-01-23T10:00", maxAttendees: 2,
+    registrationOpensAt: "2027-01-01T08:30", registrationClosesAt: "2027-01-21T20:30",
+  };
+  const event = parseSchedule(input);
+  assert.equal(event.registrationOpensAt.toISOString(), "2027-01-01T03:00:00.000Z");
+  const start = event.registrationOpensAt.getTime();
+  const end = event.registrationClosesAt.getTime();
+  assert.equal(registrationStatus(event, 0, start - 1), "upcoming");
+  assert.equal(registrationStatus(event, 0, start), "open");
+  assert.equal(registrationStatus(event, 2, start), "full");
+  assert.equal(registrationStatus(event, 1, end - 1), "open");
+  assert.equal(registrationStatus(event, 1, end), "closed");
+  assert.equal(registrationStatus(event, 1, event.date.getTime()), "ended");
+  const immediate = parseSchedule({ ...input, registrationOpensAt: "", registrationClosesAt: "" });
+  assert.equal(registrationStatus(immediate, 1, start - 1000), "open");
+  assert.equal(registrationStatus(immediate, 1, immediate.date.getTime()), "ended");
+  for (const invalid of [
+    { registrationClosesAt: input.registrationOpensAt }, { registrationClosesAt: "2027-01-23T10:01" },
+    { registrationOpensAt: "2027-02-30T08:30" }, { registrationMode: "INVALID" },
+    { maxAttendees: 0 }, { maxAttendees: 1.5 }, { maxAttendees: 2147483648 },
+  ]) assert.throws(() => parseSchedule({ ...input, ...invalid }));
+});
+
+test("Event downloads use local dates and safe names without including the QR token", () => {
+  const { eventFileName } = require("@/lib/event-download");
+  const date = new Date("2027-01-22T21:00:00Z");
+  assert.equal(eventFileName("골프/대회: 신년회", date, "QR.png"), "2027-01-23_골프 대회 신년회_QR.png");
+  assert.equal(eventFileName("..", date, "참가신청자.xlsx"), "2027-01-23_행사_참가신청자.xlsx");
+});
+
+test("Root can manage content from either portal without elevating a different signed-in member", () => {
+  const { getContentActor, canManageSiteResource } = require("@/lib/site-permissions");
+  const admin = { id: "admin", role: "SUPER_ADMIN", loginId: "root" };
+  const member = { id: "member", role: "MEMBER", name: "root" };
+  assert.equal(canManageSiteResource(getContentActor({ admin }), null), true);
+  assert.equal(canManageSiteResource(getContentActor({ site: admin }), "someone"), true);
+  assert.equal(canManageSiteResource(getContentActor({ admin, site: member }), "someone"), false);
+  assert.equal(canManageSiteResource(getContentActor({ site: member }), "member"), true);
+  assert.equal(canManageSiteResource(getContentActor({ site: member }), null), false);
+  assert.equal(canManageSiteResource(getContentActor(null), "member"), false);
+});
 
 test("Photo and PDF swipes require a deliberate horizontal movement", () => {
   const { swipeStep } = require("@/lib/use-page-swipe");
@@ -341,7 +387,10 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
       await prisma.$disconnect();
     }
   });
-  require.cache[require.resolve("@/lib/auth")] = { exports: { auth: async () => ({ user, site: user }) } };
+  const sessions = new AsyncLocalStorage();
+  require.cache[require.resolve("@/lib/auth")] = {
+    exports: { auth: async () => sessions.getStore() ?? { user, site: user } },
+  };
   const cache = require("next/cache");
   const revalidatePath = t.mock.method(cache, "revalidatePath", () => {});
   const invalidate = t.mock.method(cache, "updateTag", () => {});
@@ -350,6 +399,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
   const { POST } = require("@/app/api/events/checkin/route");
   const gallery = require("@/lib/gallery-data");
   const magazine = require("@/lib/magazine-data");
+  const { getMyContent } = require("@/lib/my-content");
 
   await t.test("Edits can keep missing business fields but cannot clear existing or required new ones", async (t) => {
     const { submitBusiness, updateOwnedBusiness } = require("@/actions/business");
@@ -511,6 +561,8 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     invalidate.mock.resetCalls();
     const post = await admin.createNews(input);
     t.after(() => prisma.news.deleteMany({ where: { id: post.id } }));
+    assert.equal(post.createdById, user.id);
+    assert.equal((await getMyContent()).entries.find((e) => e.id === post.id).kind, "공지사항");
     assert.equal(post.category, "공지사항");
     assert.equal((await getNoticeHeadlines())[0].id, post.id);
     assert.equal((await getAdminNews("notice"))[0].id, post.id);
@@ -603,6 +655,7 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     t.after(() => prisma.event.delete({ where: { id: memberEvent.id } }));
     const adminEvent = await admin.createEvent(input);
     t.after(() => prisma.event.delete({ where: { id: adminEvent.id } }));
+    assert.equal(adminEvent.createdById, user.id);
     const saved = await prisma.event.findUniqueOrThrow({ where: { id: memberEvent.id } });
     assert.equal(saved.date.toISOString(), "2027-01-10T04:30:00.000Z");
     assert.deepEqual(saved.date, adminEvent.date);
@@ -619,6 +672,261 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.equal(responses.filter((r) => r.status === 400).length, 7);
     assert.equal((await scan(randomUUID())).status, 404);
     assert.equal((await scan(" ")).status, 400);
+  });
+
+  await t.test("Root edits and deletes another author's content while unrelated members are refused", async (t) => {
+    const { updateSiteEvent, deleteSiteEvent } = require("@/actions/events");
+    const { updatePost, deleteOwnPost, moderateComment } = require("@/actions/community");
+    const { updateSiteGuide, deleteSiteGuide } = require("@/actions/guides");
+    const { getEventViewer } = require("@/lib/event-viewer");
+    const author = await prisma.user.create({ data: { name: "작성자" } });
+    const stranger = await prisma.user.create({ data: { name: "root" } });
+    const board = await prisma.board.create({ data: { name: "권한", slug: randomUUID() } });
+    const category = await prisma.guideCategory.create({ data: { name: randomUUID(), slug: randomUUID() } });
+    const root = (fn) => sessions.run({ admin: { ...user, loginId: "root" } }, fn);
+    const unrelated = (fn) => sessions.run({ site: stranger }, fn);
+    const input = { title: "행사", description: "본문", date: "2020-01-01T10:00", location: "첸나이", maxAttendees: 20 };
+    const event = await sessions.run({ site: author }, () => createSiteEvent(input));
+    const guide = await prisma.guide.create({ data: {
+      title: "안내", category: category.name, region: "Chennai", content: "내용", createdById: author.id,
+    } });
+    const post = await prisma.post.create({ data: {
+      title: "원문", content: "글", boardId: board.id, authorId: author.id,
+    } });
+    t.after(async () => {
+      await prisma.board.delete({ where: { id: board.id } });
+      await prisma.event.deleteMany({ where: { id: event.id } });
+      await prisma.guide.deleteMany({ where: { id: guide.id } });
+      await prisma.guideCategory.delete({ where: { id: category.id } });
+      await prisma.user.deleteMany({ where: { id: { in: [author.id, stranger.id] } } });
+    });
+    const comment = await prisma.comment.create({ data: { postId: post.id, authorId: author.id, content: "댓글" } });
+    const reply = await prisma.comment.create({ data: { postId: post.id, authorId: stranger.id, content: "답글", parentId: comment.id } });
+    const edit = () => updatePost(post.id, "변경", "수정 내용");
+    const editEvent = () => updateSiteEvent(event.id, { ...input, title: "변경된 행사" });
+    const editGuide = () => updateSiteGuide(guide.id, { title: "새 안내", category: category.name, content: "내용" });
+    for (const fn of [edit, editEvent, editGuide, () => deleteSiteEvent(event.id), () => deleteOwnPost(post.id),
+      () => deleteSiteGuide(guide.id), () => moderateComment(comment.id, { remove: true })]) {
+      await assert.rejects(unrelated(fn), /Forbidden/);
+    }
+    assert.equal((await root(() => getEventViewer(event.id))).canEdit(author.id), true);
+    await root(edit);
+    await root(editEvent);
+    await root(editGuide);
+    const own = await sessions.run({ site: author }, getMyContent);
+    assert.deepEqual(own.entries.map((e) => e.id).sort(), [event.id, guide.id, post.id, comment.id].sort());
+    assert.equal(own.entries.find((e) => e.id === event.id).title, "변경된 행사");
+    assert.ok(own.destinations.every(({ href }) => !href.startsWith("/admin/")));
+    assert.ok(!(await root(getMyContent)).entries.some((e) => e.id === event.id));
+    const other = await unrelated(getMyContent);
+    assert.deepEqual(other.entries.map((e) => e.id), [reply.id]);
+    assert.ok(other.entries[0].editHref.endsWith("#comment-" + reply.id));
+    assert.equal(await sessions.run({}, getMyContent), null);
+    await unrelated(() => moderateComment(reply.id, { content: "본인이 수정한 답글" }));
+    await assert.rejects(unrelated(() => moderateComment(comment.id, { content: "수정 불가" })), /Forbidden/);
+    const changed = await prisma.post.findUniqueOrThrow({ where: { id: post.id } });
+    assert.equal(changed.title, "변경");
+    assert.equal(changed.authorId, author.id);
+    assert.equal((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).createdById, author.id);
+    await root(() => moderateComment(reply.id, { content: "수정한 답글" }));
+    await root(() => moderateComment(comment.id, { remove: true }));
+    const saved = await prisma.comment.findUniqueOrThrow({ where: { id: reply.id } });
+    assert.equal(saved.parentId, null);
+    assert.equal(saved.content, "수정한 답글");
+    await root(() => deleteOwnPost(post.id));
+    await root(() => deleteSiteEvent(event.id));
+    await root(() => deleteSiteGuide(guide.id));
+    assert.equal(await prisma.post.count({ where: { id: post.id } }), 0);
+    assert.equal(await prisma.event.count({ where: { id: event.id } }), 0);
+    assert.equal(await prisma.guide.count({ where: { id: guide.id } }), 0);
+  });
+
+  await t.test("Golf tournaments require the full application and keep one seat for multiple preferred slots", async (t) => {
+    const { getOwnedEventRoster } = require("@/lib/event-roster");
+    const { usesGolfForm, golfSlots } = require("@/lib/golf-registration");
+    const { updateSiteEvent } = require("@/actions/events");
+    const { POST: register } = require("@/app/api/events/route");
+    const { GET: download } = require("@/app/api/events/[id]/attendees/route");
+    const input = { title: "제 5회 한인 골프대회 & 신년회", description: "골프 경기", location: "Chennai", date: "2099-01-23T06:30", maxAttendees: 10 };
+    assert.equal(usesGolfForm("한인 골프 대회", "AUTO"), true);
+    assert.equal(usesGolfForm("한인 골프대회", "STANDARD"), false);
+    assert.equal(usesGolfForm("교민 모임", "GOLF"), true);
+    assert.equal(usesGolfForm("교민 모임", "AUTO"), false);
+    const { id } = await createSiteEvent(input);
+    const players = await Promise.all([1, 2, 3].map((i) => prisma.user.create({ data: { name: "선수" + i } })));
+    t.after(async () => {
+      await prisma.event.deleteMany({ where: { id } });
+      await prisma.user.deleteMany({ where: { id: { in: players.map((person) => person.id) } } });
+    });
+    const basic = { name: "신청자", phone: "95000-10000", email: "player@example.com" };
+    const data = { ...basic, gender: "여성", kakaoId: " golf-kakao ", preferredSlots: [...golfSlots],
+      feeConfirmed: "예", tngfMember: "예", consent: "예" };
+    const apply = (index, fields) => sessions.run({ site: players[index] }, () => register(new Request("http://localhost/api/events", {
+      method: "POST", body: JSON.stringify({ eventId: id, ...fields }),
+    })));
+    for (const invalid of [{ email: "" }, { gender: "?" }, { kakaoId: " " }, { preferredSlots: [] },
+      { preferredSlots: ["11:00"] }, { preferredSlots: [golfSlots[0], golfSlots[0]] }, { feeConfirmed: false },
+      { tngfMember: "" }, { consent: undefined, registrationForm: "STANDARD" }]) {
+      assert.equal((await apply(0, { ...data, ...invalid })).status, 400);
+    }
+    assert.equal((await getOwnedEventRoster(id)).attendees.length, 0);
+    const accepted = await apply(0, data);
+    assert.equal(accepted.status, 201);
+    assert.equal((await accepted.json()).qrDataUrl, (await (await apply(0, {})).json()).qrDataUrl);
+    assert.equal((await apply(1, { ...data, preferredSlots: [golfSlots[1]], tngfMember: "아니요" })).status, 201);
+    const roster = await getOwnedEventRoster(id);
+    assert.equal(roster.hasGolf, true);
+    assert.equal(roster.attendees.length, 2);
+    const member = roster.attendees.find((person) => person.golf.tngfMember === "예").golf;
+    assert.equal(member.kakaoId, "golf-kakao");
+    assert.equal(member.feeInr, 6500);
+    assert.deepEqual(member.preferredSlots, golfSlots);
+    assert.equal(roster.attendees.find((p) => p.golf.tngfMember === "아니요").golf.feeInr, 8000);
+    assert.equal(await sessions.run({ site: players[0] }, () => getOwnedEventRoster(id)), null);
+    await updateSiteEvent(id, { ...input, registrationForm: "STANDARD" });
+    assert.equal((await apply(2, { name: "일반", phone: basic.phone })).status, 201);
+    const updated = await getOwnedEventRoster(id);
+    assert.equal(updated.hasGolf, true);
+    assert.equal(updated.attendees.find((p) => p.name === "일반").golf, null);
+    const workbook = await download(new Request("http://localhost/"), { params: Promise.resolve({ id }) });
+    assert.equal(workbook.status, 200);
+    assert.ok((await workbook.arrayBuffer()).byteLength > 1000);
+  });
+
+  await t.test("Only the creator can read, download or check in the roster, even when root edits the event", async (t) => {
+    const { GET: download } = require("@/app/api/events/[id]/attendees/route");
+    const { EventRoster } = require("@/components/events/event-roster");
+    const { POST: apply } = require("@/app/api/events/route");
+    const { updateSiteEvent } = require("@/actions/events");
+    const owner = await prisma.user.create({ data: { name: "행사 담당" } });
+    const applicant = await prisma.user.create({ data: { name: "회원" } });
+    const admin = await prisma.user.create({ data: { name: "행사 관리자", role: "EVENT_ADMIN" } });
+    const asOwner = (fn) => sessions.run({ site: owner }, fn);
+    const data = { title: "신청 명단", location: "Chennai", description: "안내", date: "2099-12-31T10:00", maxAttendees: 10 };
+    const event = await asOwner(() => createSiteEvent(data));
+    const other = await asOwner(() => createSiteEvent({ ...data, title: "다른 행사" }));
+    t.after(async () => {
+      await prisma.event.deleteMany({ where: { id: { in: [event.id, other.id] } } });
+      await prisma.user.deleteMany({ where: { id: { in: [owner.id, applicant.id, admin.id] } } });
+    });
+    const getList = (id = event.id) => download(new Request("http://localhost/api/events/" + id + "/attendees"), { params: Promise.resolve({ id }) });
+    assert.equal((await asOwner(() => getList())).status, 200);
+    const contact = { name: "홍길동", phone: "+91 99999 00000", email: "contact@example.com" };
+    const response = await sessions.run({ site: applicant }, () => apply(new Request("http://localhost/api/events", {
+      method: "POST", body: JSON.stringify({ eventId: event.id, ...contact }),
+    })));
+    assert.equal(response.status, 201);
+    const encoded = (await response.json()).qrDataUrl.split(",")[1];
+    const { data: pixels, info } = await require("sharp")(Buffer.from(encoded, "base64")).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const decoded = require("jsqr")(new Uint8ClampedArray(pixels), info.width, info.height);
+    assert.ok(decoded?.data);
+    const check = (action, eventId = event.id) => POST(new Request("http://localhost/api/events/checkin", {
+      method: "POST", body: JSON.stringify({ qrCode: decoded.data, action, eventId }),
+    }));
+    await updateSiteEvent(event.id, { ...data, title: "변경한 행사" });
+    for (const session of [{}, { site: applicant }, { site: user }, { admin: user }, { admin }, { site: admin }, { site: applicant, admin: user }]) {
+      await sessions.run(session, async () => {
+        assert.equal(await EventRoster({ event }), null);
+        const forbidden = await getList();
+        assert.equal(forbidden.status, 403);
+        assert.doesNotMatch(await forbidden.text(), /홍길동|99999|contact@/);
+        for (const action of ["verify", "checkin"]) {
+          const result = await check(action);
+          assert.ok([401, 404].includes(result.status));
+          assert.doesNotMatch(await result.text(), /홍길동|99999|contact@/);
+        }
+      });
+    }
+    await asOwner(async () => {
+      assert.equal((await check("checkin", other.id)).status, 404);
+      const preview = await check("verify");
+      assert.deepEqual(await preview.json(), { name: contact.name, event: { title: "변경한 행사" }, checkedIn: false });
+      assert.equal((await EventRoster({ event })).props.attendees[0].checkedIn, false);
+      assert.equal((await check("checkin")).status, 200);
+      assert.equal((await check("verify").then((r) => r.json())).checkedIn, true);
+      assert.equal((await check("checkin")).status, 400);
+      const file = await getList();
+      assert.equal(file.status, 200);
+      assert.match(file.headers.get("cache-control"), /no-store/);
+      assert.match(decodeURIComponent(file.headers.get("content-disposition")), /2099-12-31_변경한 행사_참가신청자\.xlsx/);
+      assert.match(file.headers.get("content-type"), /spreadsheetml/);
+      const bytes = Buffer.from(await file.arrayBuffer());
+      assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+      assert.ok(bytes.includes(Buffer.from("xl/worksheets/sheet1.xml")));
+    });
+  });
+
+  await t.test("Event owners can schedule, close and reopen registration, keeping one seat and QR per member", async (t) => {
+    const { POST: register, GET: publicEvents } = require("@/app/api/events/route");
+    const { updateSiteEvent } = require("@/actions/events");
+    const { getEventViewer } = require("@/lib/event-viewer");
+    const { EventRoster } = require("@/components/events/event-roster");
+    const people = await Promise.all(Array.from({ length: 4 }, (_, i) =>
+      prisma.user.create({ data: { name: "회원 " + i, email: randomUUID() + "@example.com" } })));
+    const [owner, ...members] = people;
+    const as = (person, task) => sessions.run(person ? { site: person, user: person } : {}, task);
+    const input = {
+      title: "참가 신청 테스트", location: "Chennai", description: "모임 안내",
+      date: "2099-05-01T10:00", maxAttendees: 1, registrationOpensAt: "2099-04-01T09:00",
+    };
+    const { id } = await as(owner, () => createSiteEvent(input));
+    t.after(async () => {
+      await prisma.event.deleteMany({ where: { id } });
+      await prisma.user.deleteMany({ where: { id: { in: people.map((person) => person.id) } } });
+    });
+    const event = await prisma.event.findUniqueOrThrow({ where: { id } });
+    assert.equal(event.createdById, owner.id);
+    const details = { name: "  신청자  ", phone: "+91 99999 00000", email: "" };
+    const apply = (person, info = details) => as(person, () => register(new Request("http://localhost/api/events", {
+      method: "POST", body: JSON.stringify({ eventId: id, ...info }),
+    })));
+    const open = { ...input, registrationOpensAt: "", registrationClosesAt: "", registrationMode: "AUTO" };
+    const change = (fields) => as(owner, () => updateSiteEvent(id, { ...open, ...fields }));
+    await assert.rejects(as(members[0], () => updateSiteEvent(id, open)), /Forbidden/);
+    assert.equal((await apply(null)).status, 401);
+    assert.equal((await apply(members[0])).status, 409);
+    await change({ registrationClosesAt: "2000-01-01T00:00" });
+    assert.equal((await apply(members[0])).status, 409);
+    await change({ registrationMode: "CLOSED" });
+    assert.equal((await apply(members[0])).status, 409);
+    await change({ registrationMode: "ENDED" });
+    assert.match((await (await apply(members[0])).json()).error, /종료/);
+    await change({});
+    for (const invalid of [{}, { ...details, name: " " }, { ...details, phone: "abc" }, { ...details, email: "bad" }]) {
+      assert.equal((await apply(members[0], invalid)).status, 400);
+    }
+    const results = await Promise.all(members.map((member) => apply(member)));
+    assert.deepEqual(results.map((res) => res.status).sort(), [201, 409, 409]);
+    const index = results.findIndex((res) => res.status === 201);
+    const winner = members[index];
+    const personal = await as(winner, getMyContent);
+    assert.deepEqual(personal.registrations.map((r) => r.id), [id]);
+    assert.equal(personal.entries.length, 0);
+    const qr = (await results[index].json()).qrDataUrl;
+    assert.match(qr, /^data:image\/png;base64,/);
+    const png = await require("sharp")(Buffer.from(qr.split(",")[1], "base64")).metadata();
+    assert.equal(png.format, "png");
+    assert.equal(png.width, png.height);
+    assert.ok(png.width >= 512);
+    assert.equal(await prisma.eventRegistration.count({ where: { eventId: id } }), 1);
+    await change({ registrationMode: "CLOSED" });
+    assert.equal((await (await apply(winner, {})).json()).qrDataUrl, qr);
+    assert.equal((await as(winner, () => getEventViewer(id))).registered.has(id), true);
+    assert.equal(await as(winner, () => EventRoster({ event })), null);
+    const roster = await as(owner, () => EventRoster({ event }));
+    assert.equal(roster.props.attendees[0].name, "신청자");
+    assert.equal(roster.props.attendees[0].phone, details.phone);
+    assert.equal(roster.props.attendees[0].email, null);
+    assert.ok(!(await (await publicEvents()).text()).includes(details.phone));
+
+    await admin.updateEvent(id, { ...open, maxAttendees: 2 });
+    const second = members[(index + 1) % members.length];
+    const twice = await Promise.all([1, 2].map(() => apply(second, { ...details, email: "attendee@example.com" })));
+    assert.deepEqual(twice.map((response) => response.status).sort(), [200, 201]);
+    assert.equal((await twice[0].json()).qrDataUrl, (await twice[1].json()).qrDataUrl);
+    assert.match((await change({ maxAttendees: 1 })).error, /2명/);
+    assert.match((await admin.updateEvent(id, open)).error, /2명/);
+    assert.equal((await prisma.event.findUniqueOrThrow({ where: { id } })).maxAttendees, 2);
   });
 
   await t.test("Gallery creates a multi-photo album in order, reuses the first cover and appends more images", async (t) => {
@@ -642,6 +950,10 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     const photo = (data) => new File([data], "image.png", { type: "image/png" });
     for (const data of ["one", "two", "three"]) form.append("photos", photo(data));
     const album = await admin.createGalleryAlbum(form);
+    assert.equal(album.createdById, user.id);
+    assert.equal((await gallery.getGalleryAlbums(undefined, user.id))[0].mine, true);
+    assert.equal((await gallery.getGalleryAlbums())[0].mine, false);
+    assert.ok((await getMyContent()).entries.some((e) => e.id === album.id && e.kind === "갤러리"));
     const created = await gallery.getGalleryAlbumBySlug(album.slug);
     assert.equal(created.photos.length, 3);
     assert.equal(created.cover, created.photos[0].src);
@@ -889,6 +1201,9 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     form.set("cover", new File(["cover"], "cover.png", { type: "image/png" }));
     const saved = await admin.createMagazineIssue(form);
     t.after(() => prisma.magazineIssue.delete({ where: { id: saved.id } }));
+    assert.equal(saved.createdById, user.id);
+    assert.equal((await magazine.getPublishedMagazineIssues(undefined, user.id))[0].mine, true);
+    assert.ok((await getMyContent()).entries.some((e) => e.id === saved.id && e.kind === "한인회보"));
     assert.match(saved.coverImage, /\.png$/);
     const response = await GET(new Request("http://localhost" + saved.pdfUrl, {
       headers: { range: "bytes=-8" },

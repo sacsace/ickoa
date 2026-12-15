@@ -8,8 +8,7 @@ import {
   getGuideCategoryBySlug,
   getGuides,
 } from "@/lib/data";
-import { getSiteUser } from "@/lib/session-kind";
-import { isSiteSuperuser } from "@/lib/site-permissions";
+import { isSiteSuperuser, getContentActor } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
 import {
   guideCategoryNewPathBySlug,
@@ -65,7 +64,7 @@ export default async function GuideCategoryItemsPage({
   const guides = await getGuides(category.name);
   const title = guideDisplayName(category.name);
   const writeLabel = guideWriteLabel(category.name);
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
 
   return (
     <>

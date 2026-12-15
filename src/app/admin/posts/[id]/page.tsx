@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { AdminPostsDetail } from "@/components/admin/admin-posts-detail";
+import { auth } from "@/lib/auth";
+import { getContentActor, isSiteSuperuser } from "@/lib/site-permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +21,5 @@ export default async function AdminPostDetailPage({
   });
   if (!post) notFound();
 
-  return <AdminPostsDetail post={post} />;
+  return <AdminPostsDetail post={post} canEdit={isSiteSuperuser(getContentActor(await auth()))} />;
 }

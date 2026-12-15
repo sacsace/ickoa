@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { PushSettings } from "@/components/mobile/push-settings";
 import { AccountForm } from "@/components/account/account-form";
@@ -44,6 +46,10 @@ export default async function AccountPage() {
     <>
       <PageHeader title="내 정보" subtitle="회원 정보를 확인하고 수정할 수 있습니다" />
       <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 lg:px-8">
+        <Link href="/account/content" className="mb-5 flex items-center justify-between border border-border bg-card px-5 py-4 font-semibold hover:bg-muted">
+          내 등록 내역
+          <ChevronRight className="size-4" />
+        </Link>
         {getSiteUser(session) && <PushSettings />}
         <AccountForm
           initial={{

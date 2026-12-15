@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { GUIDE_REGION, guideListPath } from "@/data/guide";
 import { plainTextFromHtml, sanitizePostHtml } from "@/lib/sanitize-html";
 import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 
 async function resolveCategorySlug(categoryName: string) {
   const cat = await prisma.guideCategory.findFirst({
@@ -95,10 +95,11 @@ export async function updateSiteGuide(
   id: string,
   data: { title: string; content: string; category: string; region?: string },
 ) {
-  const session = await requireSiteUser();
+  const actor = getContentActor(await auth());
+  if (!actor) throw new Error("Unauthorized");
   const existing = await prisma.guide.findUnique({ where: { id } });
   if (!existing) throw new Error("Not found");
-  if (!canManageSiteResource(session.user, existing.createdById)) {
+  if (!canManageSiteResource(actor, existing.createdById)) {
     throw new Error("Forbidden");
   }
 
@@ -124,10 +125,11 @@ export async function updateSiteGuide(
 }
 
 export async function deleteSiteGuide(id: string) {
-  const session = await requireSiteUser();
+  const actor = getContentActor(await auth());
+  if (!actor) throw new Error("Unauthorized");
   const existing = await prisma.guide.findUnique({ where: { id } });
   if (!existing) throw new Error("Not found");
-  if (!canManageSiteResource(session.user, existing.createdById)) {
+  if (!canManageSiteResource(actor, existing.createdById)) {
     throw new Error("Forbidden");
   }
 

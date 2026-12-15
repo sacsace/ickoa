@@ -27,6 +27,7 @@
     "clsx": "^2.1.1",
     "firebase-admin": "^14.0.0",
     "framer-motion": "^12.40.0",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.17.0",
     "next": "16.2.9",
@@ -41,6 +42,7 @@
     "sharp": "^0.34.5",
     "tailwind-merge": "^3.6.0",
     "web-push": "^4.0.0",
+    "write-excel-file": "^4.1.17",
     "zod": "^4.4.3"
   },
   "devDependencies": {

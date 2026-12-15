@@ -7,8 +7,8 @@ import { listQuery, type ListParams } from "@/lib/list-search";
 import { auth } from "@/lib/auth";
 import { getClubs } from "@/lib/data";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { createMetadata } from "@/lib/seo";
 
 export const metadata = createMetadata({
@@ -27,7 +27,7 @@ export default async function ClubsPage({
   const params = await searchParams;
   const q = listQuery(params);
   const [clubs, session] = await Promise.all([getClubs(undefined, q), auth()]);
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
 
   return (
     <>
@@ -76,6 +76,7 @@ export default async function ClubsPage({
                     className="block hover:opacity-90"
                   >
                     <h2 className="text-lg font-bold text-foreground">
+                      <OwnEntry mine={!!siteUser && club.leaderId === siteUser.id} />
                       {club.name}
                     </h2>
                     {club.leader?.name ? (

@@ -6,8 +6,7 @@ import { GuideBody } from "@/components/guide/guide-body";
 import { GuideDeleteButton } from "@/components/guide/guide-delete-button";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata, truncateDescription } from "@/lib/seo";
 import { guideListPath, guideWriteLabel } from "@/data/guide";
 import { isInterpreterCategory } from "@/lib/interpreter-guide";
@@ -49,7 +48,7 @@ export default async function GuideDetailPage({
     select: { slug: true },
   });
   const backHref = guideListPath(guide.category, categoryMeta?.slug);
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   const canManage = canManageSiteResource(siteUser, guide.createdById);
   const interpreter = isInterpreterCategory(guide.category);
 

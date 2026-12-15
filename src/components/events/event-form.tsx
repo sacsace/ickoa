@@ -6,17 +6,15 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ContentEditor } from "@/components/community/content-editor";
 import { createSiteEvent, updateSiteEvent } from "@/actions/events";
-import { eventDateInput } from "@/lib/event-time";
+import { EventScheduleFields, readSchedule, type ScheduleInitial } from "@/components/events/event-schedule-fields";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
 
-type EventFormInitial = {
+type EventFormInitial = ScheduleInitial & {
   id: string;
   title: string;
   description: string;
   location: string;
   mapsUrl?: string | null;
-  date: Date | string;
-  maxAttendees: number;
   image?: string | null;
 };
 
@@ -35,13 +33,12 @@ export function EventForm({
     description: initial?.description ?? "",
     location: initial?.location ?? "",
     mapsUrl: initial?.mapsUrl ?? "",
-    date: initial ? eventDateInput(initial.date) : "",
-    maxAttendees: initial?.maxAttendees ?? 50,
     image: initial?.image ?? "",
   });
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const element = e.currentTarget;
     setError("");
     if (!form.title.trim() || !plainTextFromHtml(form.description) || !form.location.trim()) {
       setError("제목, 내용, 장소를 입력해 주세요.");
@@ -54,12 +51,12 @@ export function EventForm({
           description: form.description,
           location: form.location,
           mapsUrl: form.mapsUrl || undefined,
-          date: form.date,
-          maxAttendees: Number(form.maxAttendees),
-          image: form.image || undefined,
+          ...readSchedule(element),
+          image: form.image,
         };
         if (mode === "edit" && initial) {
-          await updateSiteEvent(initial.id, payload);
+          const result = await updateSiteEvent(initial.id, payload);
+          if ("error" in result) return setError(result.error);
           router.push(`/events/${initial.id}`);
         } else {
           const created = await createSiteEvent(payload);
@@ -90,7 +87,7 @@ export function EventForm({
           <input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             required
             suppressHydrationWarning
           />
@@ -109,7 +106,7 @@ export function EventForm({
           <input
             value={form.location}
             onChange={(e) => setForm({ ...form, location: e.target.value })}
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             required
             suppressHydrationWarning
           />
@@ -122,40 +119,14 @@ export function EventForm({
             value={form.mapsUrl}
             onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })}
             placeholder="https://maps.google.com/... 또는 https://maps.app.goo.gl/..."
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             suppressHydrationWarning
           />
           <p className="mt-1 text-xs text-muted-foreground">
             Google 지도에서 장소 공유 링크를 넣으면 상세 페이지에 위치가 표시됩니다.
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">일시 (인도 시간)</label>
-            <input
-              type="datetime-local"
-              value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
-              required
-              suppressHydrationWarning
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">정원</label>
-            <input
-              type="number"
-              min={1}
-              value={form.maxAttendees}
-              onChange={(e) =>
-                setForm({ ...form, maxAttendees: Number(e.target.value) })
-              }
-              className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
-              required
-              suppressHydrationWarning
-            />
-          </div>
-        </div>
+        <EventScheduleFields initial={initial} />
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">
             이미지 URL (선택)
@@ -164,11 +135,11 @@ export function EventForm({
             value={form.image}
             onChange={(e) => setForm({ ...form, image: e.target.value })}
             placeholder="https://"
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             suppressHydrationWarning
           />
         </div>
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
         <div className="flex justify-end gap-2 pt-1">
           <Link href={cancelHref}>
             <Button type="button" variant="outline" size="sm">

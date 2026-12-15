@@ -8,18 +8,16 @@ import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { Button } from "@/components/ui/button";
 import { ContentEditor } from "@/components/community/content-editor";
 import { createEvent, updateEvent } from "@/actions/admin";
-import { eventDateInput } from "@/lib/event-time";
+import { EventScheduleFields, readSchedule, type ScheduleInitial } from "@/components/events/event-schedule-fields";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
 
 type EventsFormProps = {
-  initial?: {
+  initial?: ScheduleInitial & {
     id: string;
     title: string;
     description: string;
     location: string;
     mapsUrl?: string | null;
-    maxAttendees: number;
-    date: Date | string;
   };
 };
 
@@ -32,29 +30,28 @@ export function AdminEventsForm({ initial }: EventsFormProps) {
     description: initial?.description ?? "",
     location: initial?.location ?? "",
     mapsUrl: initial?.mapsUrl ?? "",
-    maxAttendees: initial?.maxAttendees ?? 50,
-    date: initial ? eventDateInput(initial.date) : "",
   });
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const element = e.currentTarget;
     setError(null);
     if (!form.title.trim() || !plainTextFromHtml(form.description) || !form.location.trim()) {
       setError("제목, 설명, 장소를 입력해 주세요.");
       return;
     }
-    const payload = {
-      title: form.title,
-      description: form.description,
-      location: form.location,
-      mapsUrl: form.mapsUrl || undefined,
-      date: form.date,
-      maxAttendees: Number(form.maxAttendees),
-    };
     startTransition(async () => {
       try {
+        const payload = {
+          title: form.title,
+          description: form.description,
+          location: form.location,
+          mapsUrl: form.mapsUrl || undefined,
+          ...readSchedule(element),
+        };
         if (initial) {
-          await updateEvent(initial.id, payload);
+          const result = await updateEvent(initial.id, payload);
+          if ("error" in result) return setError(result.error);
           router.push("/admin/events");
         } else {
           const event = await createEvent(payload);
@@ -114,29 +111,8 @@ export function AdminEventsForm({ initial }: EventsFormProps) {
             className="h-11 w-full border border-border bg-background px-4 text-sm"
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">일시 (인도 시간) *</label>
-            <input
-              type="datetime-local"
-              value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="h-11 w-full border border-border bg-background px-4 text-sm"
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">정원</label>
-            <input
-              type="number"
-              min={1}
-              value={form.maxAttendees}
-              onChange={(e) => setForm({ ...form, maxAttendees: Number(e.target.value) })}
-              className="h-11 w-full border border-border bg-background px-4 text-sm"
-            />
-          </div>
-        </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <EventScheduleFields initial={initial} />
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={isPending}>
             {isPending ? "저장 중..." : initial ? "수정" : "등록"}

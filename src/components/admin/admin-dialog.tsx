@@ -82,7 +82,7 @@ export function AdminDialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         className={cn(
-          "relative w-full border border-border bg-white p-6 shadow-xl",
+          "relative w-full border border-border bg-card p-6 text-foreground shadow-xl",
           MAX_WIDTH[maxWidth],
           scrollBody && "flex max-h-[85vh] flex-col",
         )}

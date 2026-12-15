@@ -15,6 +15,7 @@ import { matchesQuery } from "@/lib/list-search";
 import { isGalleryVideo } from "@/lib/gallery-images";
 import { usePageSwipe } from "@/lib/use-page-swipe";
 import { GalleryThumbnail } from "./gallery-thumbnail";
+import { OwnEntry } from "@/components/ui/own-entry";
 
 const GALLERY_CATEGORIES = ["life", "ickoa", "clubs"] as const;
 
@@ -57,7 +58,9 @@ function AlbumTile({ album, locale, span, eager }: {
           <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase">
             {categoryLabels[locale][album.category]}
           </p>
-          <h3 className="mt-2 font-display text-lg font-semibold text-white md:text-xl">{title}</h3>
+          <h3 className="mt-2 font-display text-lg font-semibold text-white md:text-xl">
+            <OwnEntry mine={!!album.mine} />{title}
+          </h3>
           <p className="mt-1 flex items-center gap-1 text-xs text-white/70">
             {album.albumDate && <time dateTime={album.albumDate}>{album.albumDate} · </time>}
             {count}{locale === "ko" ? "개" : " items"}

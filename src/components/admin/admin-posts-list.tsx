@@ -24,7 +24,7 @@ type PostItem = {
   board: { name: string; slug: string };
 };
 
-export function AdminPostsList({ posts }: { posts: PostItem[] }) {
+export function AdminPostsList({ posts, canEdit }: { posts: PostItem[]; canEdit: boolean }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<PostItem | null>(null);
@@ -65,7 +65,7 @@ export function AdminPostsList({ posts }: { posts: PostItem[] }) {
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">게시판</th>
               <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">작성자</th>
-              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
+              <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -85,6 +85,9 @@ export function AdminPostsList({ posts }: { posts: PostItem[] }) {
                 <td className="px-3 py-3 text-center text-muted-foreground">{item.board.name}</td>
                 <td className="px-3 py-3 text-center text-muted-foreground">{item.author.name ?? "—"}</td>
                 <td className="px-3 py-3 text-center">
+                  {canEdit && (
+                    <Link href={`/community/${item.board.slug}/${item.id}/edit`} className="mr-3 text-xs text-brand hover:underline">수정</Link>
+                  )}
                   <button type="button" disabled={isPending} onClick={() => setDeleteTarget(item)} className="text-xs text-red-600 hover:text-red-700 disabled:opacity-40">삭제</button>
                 </td>
               </tr>

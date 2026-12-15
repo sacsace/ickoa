@@ -3,15 +3,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
+import { getEventViewer } from "@/lib/event-viewer";
 import { EventRegisterButton } from "@/components/events/event-register-button";
 import { EventDeleteButton } from "@/components/events/event-delete-button";
-import { EventAttendees } from "@/components/events/event-attendees";
+import { EventRoster } from "@/components/events/event-roster";
 import { EventLocationMap } from "@/components/events/event-location-map";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
 import { createMetadata, truncateDescription } from "@/lib/seo";
-import { isEventEnded } from "@/lib/event-status";
+import { eventSchedule, isEventEnded } from "@/lib/event-status";
 import { EVENT_TIME_ZONE } from "@/lib/event-time";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
 import { EventCoverImage } from "@/components/events/event-cover-image";
@@ -47,8 +45,7 @@ export default async function EventDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const session = await auth();
-  const siteUser = getSiteUser(session);
+  const viewer = await getEventViewer(id);
 
   const event = await prisma.event.findUnique({
     where: { id },
@@ -56,22 +53,9 @@ export default async function EventDetailPage({
   });
   if (!event) notFound();
 
-  const canManage = canManageSiteResource(siteUser, event.createdById);
-  const attendees = canManage
-    ? await prisma.eventRegistration.findMany({
-        where: { eventId: id },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          checkedIn: true,
-          createdAt: true,
-          user: {
-            select: { name: true, email: true, phone: true },
-          },
-        },
-      })
-    : [];
-  const ended = isEventEnded(event.date);
+  const canManage = viewer.canEdit(event.createdById);
+  const { now } = viewer;
+  const ended = isEventEnded(event.date, event.registrationMode, now);
   const cover = eventCoverImage(event);
   let mapLat = event.lat;
   let mapLng = event.lng;
@@ -127,6 +111,8 @@ export default async function EventDetailPage({
                 </Link>
                 <EventDeleteButton eventId={event.id} title={event.title} />
               </>
+            ) : viewer.admin ? (
+              <Link href={`/admin/events/${event.id}`} className="text-sm font-medium text-brand hover:underline">행사 수정</Link>
             ) : null}
             <Link href="/events">
               <Button type="button" variant="outline" size="sm">
@@ -143,8 +129,17 @@ export default async function EventDetailPage({
           />
         </div>
 
-        <div className="mt-6 max-w-xs">
-          <EventRegisterButton eventId={event.id} ended={ended} />
+        <div className="mt-6 max-w-md border border-border bg-card p-5">
+          <EventRegisterButton
+            key={viewer.memberId}
+            eventId={event.id}
+            title={event.title}
+            schedule={eventSchedule(event)}
+            count={event._count.registrations}
+            registered={viewer.registered.has(event.id)}
+            applicant={viewer.applicant}
+            initialNow={now}
+          />
         </div>
 
         <EventLocationMap
@@ -154,19 +149,7 @@ export default async function EventDetailPage({
           lng={mapLng}
         />
 
-        {canManage ? (
-          <EventAttendees
-            attendees={attendees.map(({ id, checkedIn, createdAt, user }) => ({
-              id,
-              checkedIn,
-              date: createdAt.toLocaleDateString("ko-KR"),
-              name: user.name?.trim() || "이름 없음",
-              contact: user.phone || user.email,
-              contactType: user.phone ? "tel" : "mailto",
-            }))}
-            maxAttendees={event.maxAttendees}
-          />
-        ) : null}
+        {viewer.actorId === event.createdById && <EventRoster event={event} />}
       </div>
     </>
   );

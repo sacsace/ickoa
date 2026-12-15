@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Heart, Flag } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { useAlert } from "@/components/providers/alert-provider";
 import {
@@ -13,6 +14,7 @@ import {
   toggleLike,
   createReport,
   deleteOwnPost,
+  moderateComment,
 } from "@/actions/community";
 import { RichHtmlBody } from "@/components/ui/rich-html-body";
 
@@ -38,10 +40,12 @@ export function PostDetailClient({
   post,
   currentUserId,
   manageAll = false,
+  initialEditComment,
 }: {
   post: PostData;
   currentUserId?: string | null;
   manageAll?: boolean;
+  initialEditComment?: string;
 }) {
   const router = useRouter();
   const alert = useAlert();
@@ -53,6 +57,23 @@ export function PostDetailClient({
   const [liked, setLiked] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editComment, setEditComment] = useState<string | null>(initialEditComment ?? null);
+  const [removeComment, setRemoveComment] = useState<string | null>(null);
+
+  function manageComment(id: string, change: { content: string } | { remove: true }) {
+    startTransition(async () => {
+      try {
+        await moderateComment(id, change);
+        setEditComment(null);
+        if ("remove" in change && replyToId === id) setReplyToId(undefined);
+        router.refresh();
+      } catch {
+        await alert({ title: "댓글 관리", message: "댓글을 변경하지 못했습니다. 권한과 입력 내용을 확인해 주세요.", variant: "error" });
+      } finally {
+        setRemoveComment(null);
+      }
+    });
+  }
   const canManage =
     manageAll || (!!currentUserId && post.author.id === currentUserId);
   const isLoggedIn = !!currentUserId;
@@ -119,6 +140,7 @@ export function PostDetailClient({
       <div className="mx-auto max-w-[1356px] px-4 py-8 md:px-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-4 py-3 text-sm">
           <div className="text-muted-foreground">
+            <OwnEntry mine={currentUserId === post.author.id} />
             <span className="font-medium text-foreground">{post.author.name}</span>
             <span className="mx-2">·</span>
             <span>{post.createdAt.toLocaleDateString("ko-KR")}</span>
@@ -197,8 +219,29 @@ export function PostDetailClient({
             {post.comments.map((c) => (
               <div id={`comment-${c.id}`} key={c.id} className="scroll-mt-20 border border-border bg-card p-4 target:border-brand">
                 {c.parentId && commentAuthors.has(c.parentId) && <a className="text-xs text-brand underline" href={`#comment-${c.parentId}`}>{commentAuthors.get(c.parentId)}님에게 답글</a>}
-                <p className="text-sm font-medium">{c.author.name}</p>
-                <p className="mt-1 text-sm text-foreground">{c.content}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium"><OwnEntry mine={currentUserId === c.author.id} />{c.author.name}</p>
+                  {(manageAll || currentUserId === c.author.id) && editComment !== c.id && (
+                    <div className="flex gap-3 text-xs">
+                      <button type="button" disabled={isPending} className="py-1 text-brand hover:underline" onClick={() => setEditComment(c.id)}>수정</button>
+                      <button type="button" disabled={isPending} className="py-1 text-red-600 hover:underline" onClick={() => setRemoveComment(c.id)}>삭제</button>
+                    </div>
+                  )}
+                </div>
+                {(manageAll || currentUserId === c.author.id) && editComment === c.id ? (
+                  <form className="mt-2" onSubmit={(e) => {
+                    e.preventDefault();
+                    const content = String(new FormData(e.currentTarget).get("content")).trim();
+                    if (content) manageComment(c.id, { content });
+                  }}>
+                    <textarea name="content" aria-label="댓글 수정" className="w-full border border-border bg-background p-2 text-sm"
+                      required rows={3} maxLength={3000} defaultValue={c.content} />
+                    <div className="mt-1 flex justify-end gap-2">
+                      <Button size="sm" type="button" variant="outline" disabled={isPending} onClick={() => setEditComment(null)}>취소</Button>
+                      <Button size="sm" type="submit" disabled={isPending}>저장</Button>
+                    </div>
+                  </form>
+                ) : <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{c.content}</p>}
                 <p className="mt-1 text-xs text-muted-foreground">
                   {c.createdAt.toLocaleDateString("ko-KR")}
                 </p>
@@ -245,6 +288,16 @@ export function PostDetailClient({
         </div>
       </div>
 
+      <AdminConfirmDialog
+        open={!!removeComment}
+        title="댓글 삭제"
+        description="이 댓글을 삭제할까요? 이 댓글에 달린 답글은 남습니다."
+        destructive
+        confirmLabel="삭제"
+        loading={isPending}
+        onConfirm={() => { if (removeComment) manageComment(removeComment, { remove: true }); }}
+        onCancel={() => setRemoveComment(null)}
+      />
       <AdminConfirmDialog
         open={deleteOpen}
         title="게시글 삭제"

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
@@ -95,6 +96,7 @@ export function BoardPostList({
                       title={post.title}
                       className="block truncate font-medium hover:text-brand hover:underline"
                     >
+                      <OwnEntry mine={!!currentUserId && post.author.id === currentUserId} />
                       {post.title}
                     </Link>
                   </td>

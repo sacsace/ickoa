@@ -9,7 +9,7 @@ import { BoardTabs } from "@/components/community/board-tabs";
 import { getBoardBySlug, getBoards, getPostsByBoard } from "@/lib/data";
 import { auth } from "@/lib/auth";
 import { getSiteUser } from "@/lib/session-kind";
-import { isSiteSuperuser } from "@/lib/site-permissions";
+import { getContentActor, isSiteSuperuser } from "@/lib/site-permissions";
 import { createMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -91,7 +91,7 @@ export default async function BoardPage({
           searching={!!q}
           firstNumber={board.firstNumber}
           currentUserId={siteUser?.id}
-          manageAll={isSiteSuperuser(siteUser)}
+          manageAll={isSiteSuperuser(getContentActor(session))}
         />
         {board.totalPages > 1 && (
           <nav aria-label="게시글 페이지" className="mt-4 flex items-center justify-center gap-4 text-sm">

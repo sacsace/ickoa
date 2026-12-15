@@ -116,7 +116,7 @@ export function ClubIntroForm({
           <input
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="h-11 w-full border border-border bg-white px-3 text-sm outline-none focus:border-brand"
+            className="h-11 w-full border border-border bg-background text-foreground px-3 text-sm outline-none focus:border-brand"
             required
           />
         </div>

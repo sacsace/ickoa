@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { getNewsList } from "@/lib/data";
+import { auth } from "@/lib/auth";
+import { getContentActor } from "@/lib/site-permissions";
+import { OwnEntry } from "@/components/ui/own-entry";
 import { ListSearch } from "@/components/ui/list-search";
 import { listQuery, type ListParams } from "@/lib/list-search";
 import { formatNoticeDate, noticeDateInput } from "@/lib/notice-date";
@@ -33,6 +36,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
   const isNotice = type === "notice";
   const title = isNotice ? "공지사항" : "뉴스";
   const items = await getNewsList(isNotice ? "notice" : "news", query);
+  const viewer = getContentActor(await auth());
   const columns = isNotice
     ? "md:grid-cols-[5rem_minmax(0,1fr)_9rem_9rem]"
     : "md:grid-cols-[4rem_6rem_minmax(0,1fr)_7rem_8rem]";
@@ -80,6 +84,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                       </span>
                     )}
                     <span className="order-first w-full min-w-0 md:order-none text-left text-[15px] font-medium leading-relaxed text-foreground [overflow-wrap:anywhere] group-hover:text-brand group-hover:underline">
+                      <OwnEntry mine={!!viewer && viewer.id === item.createdById} />
                       {item.title}
                     </span>
                     <span className="min-w-0 break-words">{item.region}</span>

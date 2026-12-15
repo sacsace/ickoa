@@ -8,6 +8,9 @@ import { ListSearch } from "@/components/ui/list-search";
 import { listQuery, matchesQuery, type ListParams } from "@/lib/list-search";
 import { magazineMeta } from "@/data/dynamic-korean";
 import { createMetadata } from "@/lib/seo";
+import { auth } from "@/lib/auth";
+import { getContentActor } from "@/lib/site-permissions";
+import { OwnEntry } from "@/components/ui/own-entry";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +28,8 @@ export default async function MagazinePage({
   const params = await searchParams;
   const { view } = params;
   const query = listQuery(params);
-  const allIssues = await getPublishedMagazineIssues();
+  const viewer = getContentActor(await auth());
+  const allIssues = await getPublishedMagazineIssues(undefined, viewer?.id);
   if (allIssues[0] && (view === "latest" || view === "read")) {
     redirect(`/magazine/${allIssues[0].id}${view === "read" ? "/read" : ""}`);
   }
@@ -62,7 +66,9 @@ export default async function MagazinePage({
                     <span className="tag-pill tag-pill-saffron">VOL.{issue.volume}</span>
                     <span className="text-xs tabular-nums text-muted-foreground">{issue.publishedAt}</span>
                   </div>
-                  <h2 className="font-display mt-2 break-keep text-sm font-bold leading-snug">{issue.title}</h2>
+                  <h2 className="font-display mt-2 break-keep text-sm font-bold leading-snug">
+                    <OwnEntry mine={!!issue.mine} />{issue.title}
+                  </h2>
                   <p className="mt-1 text-xs text-muted-foreground">{issue.subtitle}</p>
                 </div>
               </Link>

@@ -57,14 +57,14 @@ async function isGalleryEmpty() {
 }
 
 /** Keep photo metadata out of the listing and the homepage, including the client payload. */
-export async function getGalleryAlbums(limit?: number): Promise<GalleryAlbumPreview[]> {
+export async function getGalleryAlbums(limit?: number, viewerId?: string): Promise<GalleryAlbumPreview[]> {
   try {
     const albums = await prisma.galleryAlbum.findMany({
       where: { published: true },
       orderBy: [...newestAlbums],
       take: limit,
       select: {
-        id: true, slug: true, albumDate: true, title: true, titleEn: true,
+        id: true, slug: true, albumDate: true, title: true, titleEn: true, createdById: true,
         description: true, descriptionEn: true, category: true, cover: true,
         _count: { select: { photos: true } },
         photos: {
@@ -77,7 +77,10 @@ export async function getGalleryAlbums(limit?: number): Promise<GalleryAlbumPrev
     if (albums.length === 0 && await isGalleryEmpty()) {
       return staticAlbums.slice(0, limit).map(({ photos, ...album }) => ({ ...album, photoCount: photos.length }));
     }
-    return albums.map((album) => ({ ...albumFields(album), photoCount: album._count.photos }));
+    return albums.map((album) => ({
+      ...albumFields(album), photoCount: album._count.photos,
+      mine: !!viewerId && viewerId === album.createdById,
+    }));
   } catch {
     return [];
   }

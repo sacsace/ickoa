@@ -5,8 +5,7 @@ import { auth } from "@/lib/auth";
 import { getClubBySlug } from "@/lib/clubs";
 import { RichHtmlBody } from "@/components/ui/rich-html-body";
 import { plainTextFromHtml } from "@/lib/sanitize-html";
-import { getSiteUser } from "@/lib/session-kind";
-import { canManageSiteResource } from "@/lib/site-permissions";
+import { canManageSiteResource, getContentActor } from "@/lib/site-permissions";
 import { createMetadata, truncateDescription } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +51,7 @@ export default async function ClubDetailPage({
     redirect(`/clubs/${club.slug}`);
   }
 
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   const canManage = canManageSiteResource(siteUser, club.leaderId);
   const hasDescription = !!plainTextFromHtml(club.description ?? "");
 

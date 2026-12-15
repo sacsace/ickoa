@@ -30,7 +30,7 @@ async function initialIssues() {
   return existing ? [] : staticIssues;
 }
 
-export async function getPublishedMagazineIssues(limit?: number): Promise<MagazineIssue[]> {
+export async function getPublishedMagazineIssues(limit?: number, viewerId?: string): Promise<MagazineIssue[]> {
   const dbIssues = await prisma.magazineIssue.findMany({
     where: { published: true },
     orderBy: { volume: "desc" },
@@ -38,7 +38,10 @@ export async function getPublishedMagazineIssues(limit?: number): Promise<Magazi
   });
 
   if (dbIssues.length > 0) {
-    return dbIssues.map(mergeWithStaticContent);
+    return dbIssues.map((issue) => ({
+      ...mergeWithStaticContent(issue),
+      mine: !!viewerId && viewerId === issue.createdById,
+    }));
   }
 
   return (await initialIssues()).slice(0, limit);

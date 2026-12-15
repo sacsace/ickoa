@@ -200,6 +200,14 @@ export function Header() {
                     >
                       <Link
                         role="menuitem"
+                        href="/account/content"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="block px-3 py-2 text-[12px] text-foreground hover:bg-muted"
+                      >
+                        {locale === "ko" ? "내 등록 내역" : "My content"}
+                      </Link>
+                      <Link
+                        role="menuitem"
                         href="/account"
                         onClick={() => setUserMenuOpen(false)}
                         className="block px-3 py-2 text-[12px] text-foreground hover:bg-muted"
@@ -352,11 +360,11 @@ export function Header() {
                         {t.nav.editProfile}
                       </Button>
                     </Link>
-                    <Button
-                      variant="outline"
-                      className="col-span-2 w-full"
-                      onClick={handleLogout}
-                    >
+                    <Link href="/account/content" onClick={() => setMobileOpen(false)}
+                      className="flex h-9 items-center justify-center rounded-[3px] border border-border text-sm font-semibold hover:bg-muted">
+                      {locale === "ko" ? "내 등록 내역" : "My content"}
+                    </Link>
+                    <Button variant="outline" className="w-full" onClick={handleLogout}>
                       {t.nav.logout}
                     </Button>
                   </>

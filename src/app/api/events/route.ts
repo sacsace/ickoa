@@ -1,11 +1,28 @@
-import { Prisma } from "@prisma/client";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSiteUser } from "@/lib/session-kind";
-import { isEventEnded } from "@/lib/event-status";
+import { registrationStatus } from "@/lib/event-status";
+import { lockEvent } from "@/lib/event-write";
+import { usesGolfForm } from "@/lib/golf-registration";
+import { golfAnswers, withGolfFee } from "@/lib/golf-answers";
 import QRCode from "qrcode";
 import { randomUUID } from "crypto";
+
+const application = z.object({
+  name: z.string().trim().min(1).max(80),
+  phone: z.string().trim().max(32).regex(/^\+?[0-9 ().-]+$/)
+    .refine((phone) => /^\d{7,15}$/.test(phone.replace(/\D/g, ""))),
+  email: z.string().trim().max(254).pipe(z.union([z.email(), z.literal("")])).optional(),
+});
+
+const unavailable = {
+  ended: "종료된 행사입니다.",
+  upcoming: "아직 접수 시작 전입니다.",
+  closed: "참가 신청이 마감되었습니다.",
+  full: "신청 정원이 찼습니다.",
+};
 
 export async function GET() {
   const events = await prisma.event.findMany({
@@ -28,40 +45,55 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "행사를 선택해 주세요." }, { status: 400 });
   }
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      const result = await prisma.$transaction(async (tx) => {
-        const existing = await tx.eventRegistration.findUnique({
-          where: { eventId_userId: { eventId, userId } },
-        });
-        if (existing) return { registration: existing, status: 200 };
+  const info = application.safeParse(payload);
+  const result = await prisma.$transaction(async (tx) => {
+    await lockEvent(tx, eventId);
+    const existing = await tx.eventRegistration.findUnique({
+      where: { eventId_userId: { eventId, userId } },
+      select: { qrCode: true },
+    });
+    // A returning member can reopen the same QR even after signups close.
+    if (existing) return { qrCode: existing.qrCode, status: 200 };
 
-        const event = await tx.event.findUnique({
-          where: { id: eventId },
-          select: { date: true, maxAttendees: true, _count: { select: { registrations: true } } },
-        });
-        if (!event) return { error: "행사를 찾을 수 없습니다.", status: 404 };
-        if (isEventEnded(event.date)) return { error: "종료된 행사입니다.", status: 400 };
-        if (event._count.registrations >= event.maxAttendees) {
-          return { error: "신청 정원이 찼습니다.", status: 400 };
-        }
-
-        const registration = await tx.eventRegistration.create({
-          data: { eventId, userId, qrCode: randomUUID() },
-        });
-        return { registration, status: 201 };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-
-      if (!result.registration) {
-        return NextResponse.json({ error: result.error }, { status: result.status });
-      }
-      const qrDataUrl = await QRCode.toDataURL(result.registration.qrCode);
-      return NextResponse.json({ ...result.registration, qrDataUrl }, { status: result.status });
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) ||
-          !["P2034", "P2002"].includes(error.code)) throw error;
+    const event = await tx.event.findUnique({
+      where: { id: eventId },
+      select: {
+        title: true, registrationForm: true, date: true, maxAttendees: true, registrationMode: true,
+        registrationOpensAt: true, registrationClosesAt: true,
+        _count: { select: { registrations: true } },
+      },
+    });
+    if (!event) return { error: "행사를 찾을 수 없습니다.", status: 404 };
+    const state = registrationStatus(event, event._count.registrations);
+    if (state !== "open") return { error: unavailable[state], status: 409 };
+    if (!info.success) {
+      const field = info.error.issues[0].path[0];
+      const error = field === "phone" ? "연락처에 숫자 7~15자리를 입력해 주세요."
+        : field === "email" ? "이메일 주소를 확인해 주세요." : "이름을 입력해 주세요.";
+      return { error, status: 400 };
     }
-  }
 
-  return NextResponse.json({ error: "신청이 몰리고 있습니다. 잠시 후 다시 시도해 주세요." }, { status: 503 });
+    const { name, phone, email } = info.data;
+    const golf = usesGolfForm(event.title, event.registrationForm);
+    if (golf && !email) return { error: "골프대회 신청에는 이메일이 필요합니다.", status: 400 };
+    const answers = golf ? golfAnswers.safeParse(payload) : null;
+    if (answers && !answers.success) {
+      return { error: answers.error.issues[0].message, status: 400 };
+    }
+    const qrCode = randomUUID();
+    await tx.eventRegistration.create({
+      data: {
+        eventId, userId, qrCode, name, phone, email: email || null,
+        golfAnswers: answers ? withGolfFee(answers.data) : undefined,
+      },
+    });
+    return { qrCode, status: 201 };
+  });
+
+  if (!result.qrCode) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  // Use the same high-resolution PNG for the dialog and the saved check-in pass.
+  const qrDataUrl = await QRCode.toDataURL(result.qrCode, { type: "image/png", scale: 16 });
+  return NextResponse.json({ qrDataUrl }, { status: result.status });
 }

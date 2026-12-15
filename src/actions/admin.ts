@@ -6,14 +6,14 @@ import { magazineCoverImage, magazineMeta } from "@/data/dynamic-korean";
 import { magazineCoverError, MAX_PDF_BYTES } from "@/lib/magazine-size";
 import { appendMagazinePart, finishMagazinePdf } from "@/lib/magazine-upload";
 import { auth } from "@/lib/auth";
-import { parseEventDate } from "@/lib/event-time";
+import { editEvent, insertEvent, type EventPayload } from "@/lib/event-write";
 import { revalidateHome } from "@/lib/home-cache";
 import { newsSections, NOTICE_CATEGORY } from "@/lib/news-type";
 import { applyNoticeDate } from "@/lib/notice-date";
 import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
-import { firstImageSrcFromHtml, newsCoverImage } from "@/lib/sanitize-html";
+import { newsCoverImage } from "@/lib/sanitize-html";
 import { galleryBytes, galleryImageError, MAX_GALLERY_BYTES } from "@/lib/gallery-images";
 import { appendUploadPart, finishUpload } from "@/lib/upload-parts";
 import { getAdminUser } from "@/lib/session-kind";
@@ -71,8 +71,8 @@ function revalidateNews(id?: string) {
 }
 
 export async function createNews(data: NewsInput) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const news = await prisma.news.create({ data: newsData(data) });
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const news = await prisma.news.create({ data: { ...newsData(data), createdById: session.user.id } });
   revalidateNews();
   return news;
 }
@@ -93,102 +93,15 @@ export async function deleteNews(id: string) {
   revalidateNews(id);
 }
 
-function normalizeEventMapsUrl(value?: string) {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+export async function createEvent(data: EventPayload) {
+  const session = await requireAdmin(["SUPER_ADMIN", "EVENT_ADMIN"]);
+  return insertEvent(data, session.user.id);
 }
 
-export async function createEvent(data: {
-  title: string;
-  description: string;
-  date: string;
-  location: string;
-  mapsUrl?: string;
-  image?: string;
-  maxAttendees: number;
-}) {
+export async function updateEvent(id: string, data: EventPayload) {
   await requireAdmin(["SUPER_ADMIN", "EVENT_ADMIN"]);
-  const title = data.title.trim();
-  const description = data.description.trim();
-  const location = data.location.trim();
-  const mapsUrl = normalizeEventMapsUrl(data.mapsUrl);
-  if (!title || !description || !location) {
-    throw new Error("제목, 설명, 장소를 입력해 주세요.");
-  }
-  const date = parseEventDate(data.date);
-
-  const coords = mapsUrl ? await resolveMapsUrlCoords(mapsUrl) : null;
-  const image =
-    data.image?.trim() || firstImageSrcFromHtml(description) || null;
-
-  const event = await prisma.event.create({
-    data: {
-      title,
-      description,
-      location,
-      mapsUrl,
-      lat: coords?.lat ?? null,
-      lng: coords?.lng ?? null,
-      date,
-      image,
-      maxAttendees: Math.max(1, Number(data.maxAttendees) || 50),
-    },
-  });
-  revalidatePath("/events");
-  revalidateHome();
-  revalidatePath("/admin/events");
-  return event;
-}
-
-export async function updateEvent(
-  id: string,
-  data: {
-    title: string;
-    description: string;
-    date: string;
-    location: string;
-    mapsUrl?: string;
-    image?: string;
-    maxAttendees: number;
-  },
-) {
-  await requireAdmin(["SUPER_ADMIN", "EVENT_ADMIN"]);
-  const existing = await prisma.event.findUnique({ where: { id } });
-  if (!existing) throw new Error("Not found");
-
-  const title = data.title.trim();
-  const description = data.description.trim();
-  const location = data.location.trim();
-  const mapsUrl = normalizeEventMapsUrl(data.mapsUrl);
-  if (!title || !description || !location) {
-    throw new Error("제목, 설명, 장소를 입력해 주세요.");
-  }
-  const date = parseEventDate(data.date);
-
-  const coords = mapsUrl ? await resolveMapsUrlCoords(mapsUrl) : null;
-  const image = data.image === undefined ? existing.image : data.image.trim();
-
-  const event = await prisma.event.update({
-    where: { id },
-    data: {
-      title,
-      description,
-      location,
-      mapsUrl,
-      lat: coords?.lat ?? null,
-      lng: coords?.lng ?? null,
-      date,
-      image: image || firstImageSrcFromHtml(description),
-      maxAttendees: Math.max(1, Number(data.maxAttendees) || 50),
-    },
-  });
-  revalidatePath("/events");
-  revalidateHome();
-  revalidatePath("/admin/events");
-  revalidatePath(`/admin/events/${id}`);
-  revalidatePath(`/events/${id}`);
-  return event;
+  const existing = await prisma.event.findUniqueOrThrow({ where: { id } });
+  return editEvent(existing, data);
 }
 
 export async function updateUserRole(userId: string, role: Role) {
@@ -295,8 +208,8 @@ export async function createGuide(data: {
   title: string;
   content: string;
 }) {
-  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const guide = await prisma.guide.create({ data });
+  const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const guide = await prisma.guide.create({ data: { ...data, createdById: session.user.id } });
   revalidatePath("/guide");
   revalidatePath("/admin/guides");
   return guide;
@@ -1062,8 +975,12 @@ export async function createBusinessesBulk(rows: BusinessBulkRow[]) {
 
 export async function deletePost(postId: string) {
   await requireAdmin(["SUPER_ADMIN", "COMMUNITY_ADMIN"]);
-  await prisma.post.delete({ where: { id: postId } });
+  const post = await prisma.post.delete({
+    where: { id: postId }, select: { board: { select: { slug: true } } },
+  });
   revalidatePath("/community");
+  revalidatePath(`/community/${post.board.slug}`);
+  revalidatePath(`/community/${post.board.slug}/${postId}`);
   revalidatePath("/admin/posts");
   revalidatePath(`/admin/posts/${postId}`);
 }
@@ -1156,7 +1073,7 @@ async function saveMagazineIssue(formData: FormData, id?: string) {
   const data = { slug, volume, title, subtitle, publishedAt, coverImage, pdfUrl, editorNote };
   const issue = current
     ? await prisma.magazineIssue.update({ where: { id: current.id }, data })
-    : await prisma.magazineIssue.create({ data: { ...data, published: true } });
+    : await prisma.magazineIssue.create({ data: { ...data, published: true, createdById: session.user.id } });
 
   if (current && current.slug !== slug) revalidateMagazine(current.slug);
   revalidateMagazine(slug);
@@ -1445,6 +1362,7 @@ export async function createGalleryAlbum(formData: FormData) {
 
   const album = await prisma.galleryAlbum.create({
     data: {
+      createdById: session.user.id,
       slug,
       title,
       titleEn: titleEn || title,

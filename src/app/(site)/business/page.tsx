@@ -10,8 +10,7 @@ import { BusinessDirectoryPanel } from "@/components/business/business-directory
 import { businessForViewer } from "@/lib/business-visibility";
 import { createMetadata } from "@/lib/seo";
 import { auth } from "@/lib/auth";
-import { getSiteUser } from "@/lib/session-kind";
-import { isSiteSuperuser } from "@/lib/site-permissions";
+import { getContentActor, isSiteSuperuser } from "@/lib/site-permissions";
 
 export const metadata = createMetadata({
   title: "한인 기업 디렉토리",
@@ -35,7 +34,7 @@ export default async function BusinessPage({
     getBusinessCategoryNames(),
     auth(),
   ]);
-  const siteUser = getSiteUser(session);
+  const siteUser = getContentActor(session);
   const loggedIn = !!siteUser;
   const currentUserId = siteUser?.id ?? null;
   const manageAll = isSiteSuperuser(siteUser);

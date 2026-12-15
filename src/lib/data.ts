@@ -38,7 +38,7 @@ export async function getNewsList(type: NewsType, query = "") {
       }),
     },
     orderBy: newsDateOrder,
-    select: { id: true, title: true, category: true, region: true, createdAt: true },
+    select: { id: true, title: true, category: true, region: true, createdAt: true, createdById: true },
   });
 }
 
