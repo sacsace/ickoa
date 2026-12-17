@@ -3,11 +3,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { getBusinesses, getBusinessCategoryNames } from "@/lib/data";
+import { getBusinessPage, getBusinessCategoryNames, type DirectoryParams } from "@/lib/data";
 import { BusinessSearch } from "@/components/business/business-search";
 import { listQuery, type ListParams } from "@/lib/list-search";
 import { BusinessDirectoryPanel } from "@/components/business/business-directory-panel";
-import { businessForViewer } from "@/lib/business-visibility";
 import { createMetadata } from "@/lib/seo";
 import { auth } from "@/lib/auth";
 import { getContentActor, isSiteSuperuser } from "@/lib/site-permissions";
@@ -23,17 +22,9 @@ export const dynamic = "force-dynamic";
 export default async function BusinessPage({
   searchParams,
 }: {
-  searchParams: Promise<ListParams & { category?: string; mine?: string }>;
+  searchParams: Promise<ListParams & Omit<DirectoryParams, "q">>;
 }) {
-  const params = await searchParams;
-  const [allBusinesses, categories, session] = await Promise.all([
-    getBusinesses({
-      q: listQuery(params),
-      category: params.category,
-    }),
-    getBusinessCategoryNames(),
-    auth(),
-  ]);
+  const [params, session] = await Promise.all([searchParams, auth()]);
   const siteUser = getContentActor(session);
   const loggedIn = !!siteUser;
   const currentUserId = siteUser?.id ?? null;
@@ -42,10 +33,10 @@ export default async function BusinessPage({
   if (mineOnly && !currentUserId) {
     redirect(`/login?callbackUrl=${encodeURIComponent("/business?mine=1")}`);
   }
-  const businesses =
-    mineOnly && currentUserId
-      ? allBusinesses.filter((b) => b.ownerId === currentUserId)
-      : allBusinesses;
+  const [directory, categories] = await Promise.all([
+    getBusinessPage({ ...params, q: listQuery(params) }, currentUserId),
+    getBusinessCategoryNames(),
+  ]);
 
   return (
     <>
@@ -60,7 +51,7 @@ export default async function BusinessPage({
       <div className="mx-auto max-w-[1356px] px-4 py-12 md:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <Suspense fallback={<div className="h-12 w-full max-w-xl animate-pulse rounded-xl bg-muted" />}>
-            <BusinessSearch categories={categories} />
+            <BusinessSearch key={listQuery(params)} categories={categories} />
           </Suspense>
           <div className="flex shrink-0 flex-wrap gap-2">
             {loggedIn ? (
@@ -91,7 +82,7 @@ export default async function BusinessPage({
         </div>
 
         <BusinessDirectoryPanel
-          businesses={businesses.map((business) => businessForViewer(business, currentUserId))}
+          {...directory}
           currentUserId={currentUserId}
           manageAll={manageAll}
           loggedIn={loggedIn}

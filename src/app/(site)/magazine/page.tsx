@@ -50,11 +50,13 @@ export default async function MagazinePage({
 
         <ListSearch query={query} count={issues.length} placeholder="회보 제목, 호수, 발행월 검색" />
         <div className="grid grid-cols-[repeat(auto-fill,minmax(0,16.8rem))] justify-center gap-6 md:justify-start">
-          {issues.map((issue) => (
+          {issues.map((issue, index) => (
             <article key={issue.id} className="community-card flex min-w-0 flex-col overflow-hidden">
               <Link href={`/magazine/${issue.id}`} className="group block flex-1">
                 <div className="relative aspect-[3/4] transition-transform group-hover:scale-[1.02]">
                   <MagazinePdfCoverLazy
+                    defer={index >= 2}
+                    slug={issue.id}
                     pdfUrl={issue.pdfUrl}
                     coverImage={issue.coverImage}
                     alt={`Vol.${issue.volume}`}

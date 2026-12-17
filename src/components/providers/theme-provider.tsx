@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import {
   ThemeProvider as NextThemesProvider,
   type ThemeProviderProps,
@@ -12,6 +13,13 @@ import {
  * so React skips execution (theme is already applied from the HTML).
  */
 export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
+  useEffect(() => {
+    // Let the browser paint the page with system fonts before fetching Korean subsets.
+    void import("./site-font").catch(() => {
+      // The CSS fallback stack also works offline.
+    });
+  }, []);
+
   const scriptProps =
     typeof window === "undefined"
       ? undefined

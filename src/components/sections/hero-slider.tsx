@@ -21,11 +21,13 @@ function HeroSlideMedia({
   active,
   priority,
   variant,
+  onReady,
 }: {
   slide: HeroSlideData;
   active: boolean;
   priority?: boolean;
   variant: "full" | "portal";
+  onReady: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -49,6 +51,8 @@ function HeroSlideMedia({
       <video
         ref={videoRef}
         src={slide.mediaUrl}
+        preload="auto"
+        onLoadedData={onReady}
         muted
         loop
         playsInline
@@ -62,10 +66,12 @@ function HeroSlideMedia({
       src={slide.mediaUrl}
       alt={slide.caption ?? "KAIC hero"}
       fill
-      priority={priority}
+      fetchPriority={priority ? "high" : "auto"}
+      loading="eager"
+      onLoad={onReady}
       className={fitClass}
-      quality={90}
-      sizes={variant === "portal" ? "(max-width:1024px) 100vw, 820px" : "100vw"}
+      quality={75}
+      sizes={variant === "portal" ? "(max-width:1023px) calc(100vw - 2rem), (max-width:1356px) calc(100vw - 328px), 1028px" : "100vw"}
       unoptimized={slide.mediaUrl.startsWith("http")}
     />
   );
@@ -77,18 +83,31 @@ export function HeroSlider({
   variant = "full",
 }: HeroSliderProps) {
   const [current, setCurrent] = useState(0);
+  const [visible, setVisible] = useState(0);
+  const [prepared, setPrepared] = useState(() => new Set([0]));
+  const ready = useRef(new Set<number>());
   const [paused, setPaused] = useState(false);
   const count = slides.length;
   const isPortal = variant === "portal";
+
+  const show = useCallback((index: number) => {
+    setVisible(index);
+    onSlideChange?.(index);
+  }, [onSlideChange]);
+
+  const prepare = useCallback((index: number) => {
+    setPrepared((prev) => prev.has(index) ? prev : new Set(prev).add(index));
+  }, []);
 
   const goTo = useCallback(
     (index: number) => {
       if (count === 0) return;
       const nextIndex = ((index % count) + count) % count;
       setCurrent(nextIndex);
-      onSlideChange?.(nextIndex);
+      prepare(nextIndex);
+      if (ready.current.has(nextIndex)) show(nextIndex);
     },
-    [count, onSlideChange],
+    [count, prepare, show],
   );
 
   const next = useCallback(() => goTo(current + 1), [current, goTo]);
@@ -96,9 +115,14 @@ export function HeroSlider({
 
   useEffect(() => {
     if (count <= 1 || paused) return;
-    const timer = setInterval(next, AUTOPLAY_MS);
-    return () => clearInterval(timer);
-  }, [count, paused, next]);
+    // Keep the first paint free of competing slides, then warm only the next one.
+    const warm = setTimeout(() => prepare((current + 1) % count), AUTOPLAY_MS - 1800);
+    const timer = setTimeout(next, AUTOPLAY_MS);
+    return () => {
+      clearTimeout(warm);
+      clearTimeout(timer);
+    };
+  }, [count, current, paused, next, prepare]);
 
   if (count === 0) return null;
 
@@ -108,23 +132,27 @@ export function HeroSlider({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      {slides.map((slide, i) => (
+      {slides.map((slide, i) => prepared.has(i) && (
         <div
           key={slide.id}
           className={cn(
             "absolute inset-0 transition-opacity duration-500 ease-in-out",
-            i === current ? "opacity-100" : "opacity-0",
+            i === visible ? "opacity-100" : "pointer-events-none opacity-0",
           )}
-          aria-hidden={i !== current}
+          aria-hidden={i !== visible}
         >
-          {slide.link ? (
+          {slide.link && i === visible ? (
             <Link href={slide.link} className="absolute inset-0 z-[1]">
               <span className="sr-only">{slide.caption ?? "슬라이드 링크"}</span>
             </Link>
           ) : null}
           <HeroSlideMedia
             slide={slide}
-            active={i === current}
+            active={i === visible}
+            onReady={() => {
+              ready.current.add(i);
+              if (i === current && i !== visible) show(i);
+            }}
             priority={i === 0}
             variant={variant}
           />
@@ -170,7 +198,7 @@ export function HeroSlider({
                 className={cn(
                   "transition-all",
                   isPortal ? "h-1.5 rounded-full" : "h-px",
-                  i === current
+                  i === visible
                     ? isPortal
                       ? "w-5 bg-white"
                       : "w-8 bg-white"
@@ -179,7 +207,7 @@ export function HeroSlider({
                       : "w-4 bg-white/45 hover:bg-white/70",
                 )}
                 aria-label={`슬라이드 ${i + 1}`}
-                aria-current={i === current}
+                aria-current={i === visible}
               />
             ))}
           </div>

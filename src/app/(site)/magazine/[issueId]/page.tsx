@@ -57,6 +57,7 @@ export default async function MagazineIssuePage({
         <div className="mb-12 flex flex-col gap-6 md:flex-row md:items-start">
           <div className="relative mx-auto aspect-[3/4] w-full max-w-xs shrink-0 overflow-hidden rounded-2xl shadow-lg md:mx-0">
             <MagazinePdfCoverLazy
+              slug={issue.id}
               pdfUrl={issue.pdfUrl}
               coverImage={issue.coverImage}
               alt={`Vol.${issue.volume} cover`}

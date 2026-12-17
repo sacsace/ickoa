@@ -46,6 +46,7 @@ export function AdminMagazineDetail({ issue }: { issue: MagazineDetail }) {
         <div className="flex flex-col gap-6 p-4 md:flex-row md:p-6">
           <div className="relative mx-auto h-56 w-40 shrink-0 overflow-hidden bg-muted">
             <MagazinePdfCoverLazy
+              slug={issue.slug}
               pdfUrl={issue.pdfUrl}
               coverImage={magazineCoverImage(issue.coverImage)}
               alt={`Vol.${issue.volume}`}

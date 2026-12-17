@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -437,6 +437,46 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
   const gallery = require("@/lib/gallery-data");
   const magazine = require("@/lib/magazine-data");
   const { getMyContent } = require("@/lib/my-content");
+
+  await t.test("Business pages preserve global Korean ordering, filters, numbering and hidden values", async (t) => {
+    const { getBusinessPage } = require("@/lib/data");
+    const category = "directory-" + randomUUID();
+    await prisma.businessCategory.create({ data: { name: category, slug: category } });
+    t.after(async () => {
+      await prisma.business.deleteMany({ where: { category } });
+      await prisma.businessCategory.delete({ where: { name: category } });
+    });
+    await prisma.business.createMany({
+      data: Array.from({ length: 43 }, (_, i) => ({
+        category, name: "기업 " + (i + 1), address: "주소 " + i, region: "지역 " + (43 - i),
+        contactPhone: String(i + 1), phone: String(i + 1), website: "example.org/" + i,
+        hideContactPhone: i === 0, hideWebsite: i === 0, hideAddress: i === 0,
+        ownerId: i === 0 ? user.id : null,
+      })),
+    });
+    const get = (params, viewer = null) => getBusinessPage({ category, ...params }, viewer);
+    const first = await get({ sort: "name" });
+    assert.deepEqual([first.totalCount, first.totalPages, first.rows.length], [43, 3, 20]);
+    assert.equal(first.rows[1].business.name, "기업 2");
+    assert.equal(first.rows[0].business.contactPhone, null);
+    assert.equal(first.rows[0].business.website, null);
+    assert.equal(first.rows[0].business.address, "");
+    assert.equal((await get({ sort: "name", page: "2" })).rows[0].number, 21);
+    assert.equal((await get({ sort: "name", page: "2" })).rows[0].business.name, "기업 21");
+    assert.equal((await get({ page: "999" })).rows.length, 3);
+    assert.equal((await get({ sort: "unknown", page: "NaN" })).page, 1);
+    assert.equal((await get({ sort: "phone" })).rows[0].business.name, "기업 2");
+    assert.equal((await get({ sort: "number", order: "desc", page: "2" })).rows[0].number, 23);
+    assert.equal((await get({ mine: "1" }, user.id)).rows[0].business.contactPhone, "1");
+    assert.equal((await get({ mine: "1" }, user.id)).totalCount, 1);
+    await assert.rejects(get({ mine: "1" }), /로그인/);
+    assert.equal((await get({ q: "기업 42" })).totalCount, 1);
+    for (const sort of ["name", "category", "region", "address", "website", "phone", "number"]) {
+      const all = await get({ sort, view: "all" });
+      assert.equal(all.rows.length, 43);
+      assert.deepEqual((await get({ sort, page: "2" })).rows, all.rows.slice(20, 40));
+    }
+  });
 
   await t.test("Edits can keep missing business fields but cannot clear existing or required new ones", async (t) => {
     const { submitBusiness, updateOwnedBusiness } = require("@/actions/business");
@@ -1142,6 +1182,45 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.deepEqual(await gallery.getGalleryAlbumPreviews(), []);
     await admin.toggleGalleryAlbumPublished(album.id, true);
     assert.equal((await gallery.getGalleryAlbumBySlug(album.slug)).title, "Test");
+  });
+
+  await t.test("Automatic WebP covers are cached, survive cold reads, and respect publication", async (t) => {
+    const { GET } = require("@/app/api/magazine-cover/[slug]/route");
+    const { getMagazineCover } = require("@/lib/magazine-cover");
+    const root = mkdtempSync(join(tmpdir(), "ickoa-preview-"));
+    const previous = process.env.UPLOAD_ROOT;
+    process.env.UPLOAD_ROOT = root;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    });
+    const pdf = "/magazine/dynamic-korean-vol16.pdf";
+    const cover = (slug, url) => GET(new Request("http://localhost/api/magazine-cover/" + slug +
+      "?v=" + encodeURIComponent(url)), { params: Promise.resolve({ slug }) });
+    assert.equal((await cover("vol-16", "/magazine/other.pdf")).status, 404);
+    assert.equal(await getMagazineCover("https://example.org/bad.pdf"), null);
+    const tool = spawnSync(process.env.PDFTOPPM_PATH || "pdftoppm", ["-v"], { windowsHide: true });
+    if (tool.error?.code === "ENOENT") return t.skip("Install poppler-utils for cover rendering");
+    const pair = await Promise.all([cover("vol-16", pdf), cover("vol-16", pdf)]);
+    assert.equal(pair[0].headers.get("content-type"), "image/webp");
+    const preview = Buffer.from(await pair[0].arrayBuffer());
+    assert.equal(preview.toString("ascii", 8, 12), "WEBP");
+    assert.deepEqual(preview, Buffer.from(await pair[1].arrayBuffer()));
+    assert.equal(readdirSync(join(root, ".magazine-covers")).length, 1);
+    const form = new FormData();
+    form.set("volume", "234");
+    form.set("publishedAt", "2026-12");
+    form.set("pdf", new File([readFileSync("public" + pdf)], "new.pdf", { type: "application/pdf" }));
+    const issue = await admin.createMagazineIssue(form);
+    t.after(() => prisma.magazineIssue.delete({ where: { id: issue.id } }));
+    assert.equal(readdirSync(join(root, ".magazine-covers")).length, 2);
+    rmSync(join(root, issue.pdfUrl));
+    assert.deepEqual(Buffer.from(await (await cover(issue.slug, issue.pdfUrl)).arrayBuffer()), preview);
+    await admin.toggleMagazinePublished(issue.id, false);
+    const denied = await sessions.run({}, () => cover(issue.slug, issue.pdfUrl));
+    assert.equal(denied.status, 404);
+    assert.equal((await cover(issue.slug, issue.pdfUrl)).headers.get("cache-control"), "private, no-store");
   });
 
   await t.test("Bundled magazine exists on a fresh DB, but cannot replace a hidden issue", async (t) => {

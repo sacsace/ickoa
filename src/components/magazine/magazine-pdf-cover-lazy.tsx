@@ -1,39 +1,41 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useState } from "react";
-
-const MagazinePdfCover = dynamic(
-  () =>
-    import("@/components/magazine/magazine-pdf-cover").then(
-      (m) => m.MagazinePdfCover,
-    ),
-  { ssr: false },
-);
+import { BookOpen } from "lucide-react";
+import { DeferredMedia } from "@/components/ui/deferred-media";
 
 type MagazinePdfCoverLazyProps = {
+  slug: string;
   pdfUrl?: string | null;
   coverImage: string;
   alt: string;
   sizes?: string;
+  defer?: boolean;
 };
 
-/** An explicit cover takes priority. Load PDF.js only when there is no usable image. */
-export function MagazinePdfCoverLazy({ coverImage, pdfUrl, alt, sizes = "320px" }: MagazinePdfCoverLazyProps) {
-  const [failedImage, setFailedImage] = useState<string>();
-  if (coverImage && coverImage !== failedImage) {
-    return (
+export function MagazinePdfCoverLazy({ slug, coverImage, pdfUrl, alt, sizes = "320px", defer }: MagazinePdfCoverLazyProps) {
+  const [failedCover, setFailedCover] = useState<string>();
+  const [failedPreview, setFailedPreview] = useState<string>();
+  const preview = pdfUrl ? `/api/magazine-cover/${encodeURIComponent(slug)}?v=${encodeURIComponent(pdfUrl)}` : "";
+  const custom = coverImage && coverImage !== failedCover;
+  const src = custom ? coverImage : preview;
+  if (!src || src === failedPreview) return (
+    <div role="img" aria-label={alt} className="grid h-full w-full place-items-center bg-muted">
+      <BookOpen className="h-8 w-8 text-muted-foreground" aria-hidden />
+    </div>
+  );
+  return (
+    <DeferredMedia eager={!defer}>
       <Image
-        src={coverImage}
+        src={src}
         alt={alt}
         fill
         className="object-contain"
         sizes={sizes}
-        unoptimized={/^https?:\/\//i.test(coverImage)}
-        onError={() => setFailedImage(coverImage)}
+        unoptimized={!custom || /^https?:\/\//i.test(src)}
+        onError={() => custom ? setFailedCover(src) : setFailedPreview(src)}
       />
-    );
-  }
-  return pdfUrl ? <MagazinePdfCover key={pdfUrl} pdfUrl={pdfUrl} alt={alt} /> : null;
+    </DeferredMedia>
+  );
 }

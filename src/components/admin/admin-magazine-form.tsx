@@ -131,7 +131,7 @@ export function AdminMagazineForm({ initial }: { initial?: MagazineIssue }) {
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">표지 이미지 (선택)</label>
             <p className="mb-2 text-xs text-muted-foreground">
-              비워 두면 사이트에서 PDF 첫 페이지를 메인 이미지로 보여 줍니다.
+              비워 두면 PDF 첫 페이지에서 표지 이미지를 자동으로 만듭니다.
             </p>
             <AdminFileUpload
               name="cover"

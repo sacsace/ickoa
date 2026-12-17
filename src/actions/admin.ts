@@ -6,6 +6,7 @@ import { magazineCoverImage, magazineMeta } from "@/data/dynamic-korean";
 import { magazineCoverError } from "@/lib/magazine-size";
 import { appendMagazinePart, finishMagazinePdf } from "@/lib/magazine-upload";
 import { MagazineFileError, prepareMagazinePdf } from "@/lib/magazine-pdf";
+import { getMagazineCover } from "@/lib/magazine-cover";
 import { auth } from "@/lib/auth";
 import { editEvent, insertEvent, type EventPayload } from "@/lib/event-write";
 import { revalidateHome } from "@/lib/home-cache";
@@ -1052,9 +1053,10 @@ async function saveMagazineIssue(formData: FormData, id?: string) {
   }
 
   const { uploadMagazineFile } = await import("@/lib/s3");
+  const makeCover = !magazineCoverImage(coverUrlInput) && !(coverFile instanceof File && coverFile.size);
   let pdfUrl = current?.pdfUrl;
   if (stagedPdf) {
-    pdfUrl = await finishMagazinePdf(session.user.id, formData);
+    pdfUrl = await finishMagazinePdf(session.user.id, formData, makeCover);
   } else if (documentFile instanceof File) {
     const pdf = await prepareMagazinePdf(documentFile).catch((err: unknown) => {
       if (err instanceof MagazineFileError) return { error: err.message };
@@ -1062,6 +1064,9 @@ async function saveMagazineIssue(formData: FormData, id?: string) {
     });
     if ("error" in pdf) return pdf;
     pdfUrl = await uploadMagazineFile(pdf.buffer, pdf.filename, "application/pdf");
+    if (makeCover) await getMagazineCover(pdfUrl, pdf.buffer);
+  } else if (makeCover && pdfUrl && formData.has("coverUrl")) {
+    await getMagazineCover(pdfUrl);
   }
   if (!pdfUrl) return { error: "PDF 또는 Word 파일을 선택해 주세요." };
 

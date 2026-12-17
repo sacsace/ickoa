@@ -3,6 +3,7 @@
 /* Admin tables, dialogs and editors use fixed white surfaces. */
 :root,
 .admin-shell {
+  --font-noto-sans-kr: "Noto Sans KR Variable", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   /*
    * ICKOA — unified slate navy
    * One hue family for brand, accents, and surfaces.

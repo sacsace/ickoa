@@ -4,6 +4,8 @@ import { newsDateOrder, newsFilter, type NewsType } from "@/lib/news-type";
 import { prisma } from "@/lib/prisma";
 import { guidePublicSlug } from "@/data/guide";
 import { newsCoverImage } from "@/lib/sanitize-html";
+import { directorySort, sortBusinesses } from "@/lib/business-sort";
+import { businessForViewer, visibleDirectoryFields } from "@/lib/business-visibility";
 
 export async function getNews(limit?: number, type?: NewsType) {
   const rows = await prisma.news.findMany({
@@ -51,30 +53,72 @@ export async function getNoticeHeadlines(limit?: number) {
   });
 }
 
-export async function getBusinesses(filters?: {
+type BusinessFilters = {
   category?: string;
   region?: string;
   q?: string;
-}) {
-  const text = containsText(filters?.q ?? "");
-  return prisma.business.findMany({
-    where: {
-      ...(filters?.category ? { category: filters.category } : {}),
-      ...(filters?.region ? { region: filters.region } : {}),
-      ...(text.contains
-        ? {
-            OR: [
-              { name: text },
-              { nameEn: text },
-              { region: text },
-              { category: text },
-              { hideAddress: false, address: text },
-            ],
-          }
-        : {}),
+};
+
+function businessWhere(filters: BusinessFilters = {}) {
+  const text = containsText(filters.q ?? "");
+  return {
+    category: typeof filters.category === "string" ? filters.category || undefined : undefined,
+    region: filters.region || undefined,
+    OR: text.contains ? [
+      { name: text }, { nameEn: text }, { region: text }, { category: text },
+      { hideAddress: false, address: text },
+    ] : undefined,
+  };
+}
+
+export async function getBusinesses(filters?: BusinessFilters) {
+  return prisma.business.findMany({ where: businessWhere(filters), orderBy: { name: "asc" } });
+}
+
+export type DirectoryParams = BusinessFilters & {
+  sort?: string; order?: string; page?: string; view?: string; mine?: string;
+};
+
+export async function getBusinessPage(params: DirectoryParams, userId: string | null) {
+  const sort = directorySort(params.sort, params.order);
+  const where = { ...businessWhere(params), ownerId: params.mine === "1" ? userId : undefined };
+  const pageSize = 20;
+  const all = params.view === "all";
+  if (params.mine === "1" && !userId) throw new Error("로그인이 필요합니다.");
+  if (all) {
+    const items = await prisma.business.findMany({ where });
+    const rows = sortBusinesses(items.map((item) => businessForViewer(item, userId)), sort);
+    return { rows, sort, page: 1, totalPages: 1, totalCount: rows.length, all };
+  }
+
+  // Keep Korean numeric ordering identical across database locales. Only fetch
+  // the active sort keys for the complete result, then hydrate the requested page.
+  const key = sort.key;
+  const keys = await prisma.business.findMany({
+    where,
+    select: {
+      id: true, name: true, category: true, region: key === "region",
+      ownerId: key === "phone" || key === "website" || key === "address",
+      phone: key === "phone", contactPhone: key === "phone", hideContactPhone: key === "phone",
+      address: key === "address", hideAddress: key === "address",
+      website: key === "website", hideWebsite: key === "website",
     },
-    orderBy: { name: "asc" },
   });
+  const totalPages = Math.max(1, Math.ceil(keys.length / pageSize));
+  const requested = Number(params.page);
+  const page = Number.isSafeInteger(requested) ? Math.min(totalPages, Math.max(1, requested)) : 1;
+  const start = (page - 1) * pageSize;
+  const selected = sortBusinesses(keys.map((item) => visibleDirectoryFields(item, userId)), sort)
+    .slice(start, start + pageSize);
+  const businesses = await prisma.business.findMany({
+    where: { ...where, id: { in: selected.map(({ business }) => business.id) } },
+  });
+  const byId = new Map(businesses.map((business) => [business.id, business]));
+  const rows = selected.flatMap(({ business: { id }, number }) => {
+    const business = byId.get(id);
+    return business ? [{ business: businessForViewer(business, userId), number }] : [];
+  });
+  return { rows, sort, page, totalPages, totalCount: keys.length, all };
 }
 
 export async function getBusinessCategories() {

@@ -2,10 +2,13 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
 import { imageExtensions, MAX_GALLERY_IMAGE_BYTES } from "./gallery-images";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import type { Readable } from "node:stream";
 import { copyFile, writeFile, mkdir } from "fs/promises";
 import path from "path";
 
@@ -181,4 +184,22 @@ export function isS3Enabled() {
 
 export function getUploadRootPath() {
   return getUploadRoot();
+}
+
+/** Read only our magazine bucket, never a user-supplied remote host. */
+export async function copyMagazineFromS3(url: string, target: string, maxBytes: number) {
+  const origin = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION ?? "ap-south-1"}.amazonaws.com/`;
+  const key = url.slice(origin.length);
+  if (!s3 || !url.startsWith(origin) || !/^magazine\/[\w.-]+\.pdf$/i.test(key)) {
+    throw new Error("Unknown magazine source");
+  }
+  const result = await s3.send(new GetObjectCommand({
+    Bucket: process.env.AWS_S3_BUCKET, Key: key,
+  }), { abortSignal: AbortSignal.timeout(30_000) });
+  const stream = result.Body as Readable | undefined;
+  if (!stream || !result.ContentLength || result.ContentLength > maxBytes) {
+    stream?.destroy();
+    throw new Error("Invalid magazine size");
+  }
+  await pipeline(stream, createWriteStream(target, { mode: 0o600 }));
 }

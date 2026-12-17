@@ -14,6 +14,7 @@ export function BusinessSearch({ categories }: { categories: string[] }) {
     const params = new URLSearchParams(searchParams);
     if (q.trim()) params.set("q", q.trim());
     else params.delete("q");
+    params.delete("page");
     router.push(`/business?${params.toString()}`);
   }
 
@@ -23,6 +24,7 @@ export function BusinessSearch({ categories }: { categories: string[] }) {
     const params = new URLSearchParams(searchParams);
     if (!cat) params.delete("category");
     else params.set("category", cat);
+    params.delete("page");
     router.push(`/business?${params.toString()}`);
   }
 

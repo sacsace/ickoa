@@ -51,7 +51,7 @@ function AlbumTile({ album, locale, span, eager }: {
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : "auto"}
           className="object-cover transition-transform duration-700 group-hover:scale-105"
-          sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 600px"
+          sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) calc(50vw - 2rem), 600px"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         <div className="absolute inset-0 flex flex-col justify-end p-5 md:p-6">

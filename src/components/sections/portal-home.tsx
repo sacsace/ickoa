@@ -278,6 +278,8 @@ export function PortalHome({
                     >
                       <div className="relative aspect-[5/7] w-[32%] max-w-[136px] shrink-0 overflow-hidden border border-border bg-white md:w-[44%] @max-[16rem]:w-20">
                         <MagazinePdfCoverLazy
+                          defer
+                          slug={issue.id}
                           pdfUrl={issue.pdfUrl}
                           coverImage={issue.coverImage}
                           alt={`Vol.${issue.volume}`}

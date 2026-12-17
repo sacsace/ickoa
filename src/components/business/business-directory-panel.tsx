@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { defaultBusinessSort, sortBusinesses, type BusinessSort } from "@/lib/business-sort";
+import { useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { BusinessSort } from "@/lib/business-sort";
 import {
   BusinessDirectoryTable,
   type BusinessListItem,
@@ -10,47 +11,59 @@ import {
 import {
   GuideListControls,
   GuideListPaginationFooter,
-  useGuideList,
 } from "@/components/guide/guide-list-controls";
 
-const BUSINESS_PAGE_SIZE = 20;
-
 export function BusinessDirectoryPanel({
-  businesses,
+  rows, sort, page, totalPages, totalCount, all,
   currentUserId,
   manageAll = false,
   loggedIn,
   mineOnly = false,
 }: {
-  businesses: BusinessListItem[];
+  rows: { business: BusinessListItem; number: number }[];
+  sort: BusinessSort;
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  all: boolean;
   currentUserId?: string | null;
   manageAll?: boolean;
   loggedIn: boolean;
   mineOnly?: boolean;
 }) {
-  const [sort, setSort] = useState<BusinessSort>(defaultBusinessSort);
-  const rows = useMemo(() => sortBusinesses(businesses, sort), [businesses, sort]);
-  const list = useGuideList(rows, (row) => row.business.name, BUSINESS_PAGE_SIZE);
+  const router = useRouter();
+  const search = useSearchParams();
+  const [pending, startTransition] = useTransition();
+  function navigate(changes: Record<string, string>) {
+    const params = new URLSearchParams(search);
+    params.delete("page");
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    startTransition(() => router.push(`/business?${params}`, { scroll: false }));
+  }
+  const pagination = {
+    page, totalPages,
+    viewMode: all ? "all" as const : "page" as const,
+    onPageChange: (value: number) => navigate({ page: String(value) }),
+  };
 
   function changeSort(key: BusinessSort["key"]) {
     const ascending = key === sort.key ? sort.direction === "descending" : key !== "number";
-    setSort({ key, direction: ascending ? "ascending" : "descending" });
-    list.setPage(1);
+    navigate({ sort: key, order: ascending ? "asc" : "desc" });
   }
 
   return (
-    <div className="mt-8 w-full border border-border bg-card">
+    <div aria-busy={pending} className="mt-8 w-full border border-border bg-card aria-busy:opacity-70">
       <div className="border-b border-border px-4 py-3 md:px-5">
         <GuideListControls
-          query={list.query}
-          onQueryChange={list.setQuery}
-          viewMode={list.viewMode}
-          onViewModeChange={list.setViewMode}
-          page={list.page}
-          totalPages={list.totalPages}
-          onPageChange={list.setPage}
-          filteredCount={list.filteredCount}
-          totalCount={list.totalCount}
+          {...pagination}
+          query=""
+          onQueryChange={() => {}}
+          onViewModeChange={(mode) => navigate({ view: mode === "all" ? "all" : "" })}
+          filteredCount={totalCount}
+          totalCount={totalCount}
           showSearch={false}
           countLabel="곳"
         />
@@ -59,7 +72,7 @@ export function BusinessDirectoryPanel({
         ) : null}
       </div>
 
-      {list.visible.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="px-4 py-16 text-center md:px-5">
           <p className="text-sm text-muted-foreground">검색 결과가 없습니다.</p>
           {loggedIn ? (
@@ -81,19 +94,14 @@ export function BusinessDirectoryPanel({
       ) : (
         <>
           <BusinessDirectoryTable
-            rows={list.visible}
+            rows={rows}
             sort={sort}
             onSort={changeSort}
             currentUserId={currentUserId}
             manageAll={manageAll}
           />
           <div className="border-t border-border px-4 py-3 md:px-5">
-            <GuideListPaginationFooter
-              viewMode={list.viewMode}
-              page={list.page}
-              totalPages={list.totalPages}
-              onPageChange={list.setPage}
-            />
+            <GuideListPaginationFooter {...pagination} />
           </div>
         </>
       )}

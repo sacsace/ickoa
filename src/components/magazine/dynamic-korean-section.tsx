@@ -66,6 +66,7 @@ export function DynamicKoreanSection({ issue }: Props) {
           <div className="community-card overflow-hidden">
             <div className="relative aspect-[3/4] max-h-[480px]">
               <MagazinePdfCoverLazy
+                slug={issue.id}
                 pdfUrl={issue.pdfUrl}
                 coverImage={issue.coverImage}
                 alt={`${magazineMeta.name} Vol.${issue.volume}`}

@@ -1,11 +1,18 @@
 import type { BusinessListItem } from "@/components/business/business-directory-table";
 
+const sortKeys = ["number", "category", "name", "address", "region", "phone", "website"] as const;
 export type BusinessSort = {
-  key: "number" | "category" | "name" | "address" | "region" | "phone" | "website";
+  key: typeof sortKeys[number];
   direction: "ascending" | "descending";
 };
 
 export const defaultBusinessSort: BusinessSort = { key: "category", direction: "descending" };
+
+export function directorySort(sort?: string, order?: string): BusinessSort {
+  const key = sortKeys.find((key) => key === sort);
+  if (!key) return defaultBusinessSort;
+  return { key, direction: order === "desc" ? "descending" : "ascending" };
+}
 const collator = new Intl.Collator("ko-KR", { numeric: true, sensitivity: "base" });
 
 export type AdminBusinessSort = {
@@ -27,7 +34,9 @@ export function sortAdminBusinesses<T extends Pick<BusinessListItem, "id" | "nam
   return rows.sort((a, b) => factor * collator.compare(a.item[key], b.item[key]));
 }
 
-function value(item: BusinessListItem, key: BusinessSort["key"]) {
+type SortFields = Pick<BusinessListItem, "id" | "name" | "category" | "address" | "region" | "phone" | "contactPhone" | "website">;
+
+function value(item: SortFields, key: BusinessSort["key"]) {
   if (key === "number") return item.category;
   if (key === "phone") return item.contactPhone || item.phone || "";
   return item[key] ?? "";
@@ -35,7 +44,7 @@ function value(item: BusinessListItem, key: BusinessSort["key"]) {
 
 // The directory receives only viewer-visible values. Sort the entire result
 // before paginating so the first item of page two has ordinal 21.
-export function sortBusinesses(items: BusinessListItem[], sort: BusinessSort) {
+export function sortBusinesses<T extends SortFields>(items: T[], sort: BusinessSort) {
   const direction = sort.direction === "ascending" ? 1 : -1;
   const reverseNumbers = sort.key === "number" && direction < 0;
   const factor = sort.key === "number" ? -direction : direction;
