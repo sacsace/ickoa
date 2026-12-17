@@ -12,6 +12,49 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("News metadata prefers sharing tags and escapes the excerpt for the editor", () => {
+  const { articleMetadata } = require("@/lib/news-import");
+  const article = articleMetadata(
+    '<title>신문</title><meta content="첸나이 &amp; 한인회" property="og:title">' +
+    '<meta name="description" content="홈페이지"><meta property="og:description" content="&lt;img src=x&gt; &amp; 소식">' +
+    '<meta property="og:image" content="../cover.jpg"><script>document.write("bad")</script>'
+  );
+  assert.equal(article.title, "첸나이 & 한인회");
+  assert.equal(article.content, "<p>&lt;img src=x&gt; &amp; 소식</p>");
+  assert.equal(article.image, "../cover.jpg");
+  const fallback = articleMetadata('<article><h1>신년회</h1><p>첫 <b>문단</b></p><p>두 번째 문단</p></article>');
+  assert.equal(fallback.title, "신년회");
+  assert.equal(fallback.content, "<p>첫 문단</p>");
+});
+
+test("News import validates redirect destinations, DNS addresses, media types and size limits", async (t) => {
+  const { Readable } = require("node:stream");
+  const { newsSourceUrl } = require("@/lib/news-source");
+  const { fetchNewsResource } = require("@/lib/news-fetch");
+  const url = "https://paper.example/story?id=5";
+  for (const source of ["javascript:alert(1)", "file:///test", "http://127.0.0.1", "http://[::1]",
+    "http://localhost", "https://user:pass@paper.example/", "https://paper.example:9000/"]) {
+    assert.equal(newsSourceUrl(source), null);
+  }
+  const reply = { statusCode: 302, headers: { location: "http://127.0.0.1/" } };
+  const get = t.mock.method(require("node:https"), "get", (href, options, respond) => {
+    respond(Object.assign(Readable.from([Buffer.from("body")]), reply));
+    return new (require("node:events").EventEmitter)();
+  });
+  await assert.rejects(fetchNewsResource(url, "article"), /Invalid news URL/);
+  assert.equal(get.mock.callCount(), 1);
+  const { lookup } = get.mock.calls[0].arguments[1];
+  t.mock.method(require("node:dns"), "lookup", (name, options, callback) => {
+    callback(null, [{ address: "10.0.0.1", family: 4 }]);
+  });
+  lookup("paper.example", { all: true }, (error) => assert.match(error.message, /Non-public/));
+  reply.statusCode = 200;
+  reply.headers = { "content-type": "application/json" };
+  await assert.rejects(fetchNewsResource(url, "article"), /Invalid news response/);
+  reply.headers = { "content-type": "image/jpeg", "content-length": "6000000" };
+  await assert.rejects(fetchNewsResource(url, "image"), /Invalid news response/);
+});
+
 test("Event signups use Chennai time, an inclusive start and an exclusive deadline", () => {
   const { parseSchedule, registrationStatus } = require("@/lib/event-status");
   const input = {
@@ -644,6 +687,100 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
       "[공지] 모집 안내", "휴무 안내", "일정 변경", "[공지사항] 회의 안내", "[공지] 일정 안내", "회원 안내",
     ]);
     assert.deepEqual(titles(await getAdminNews("news")), ["총회 안내", "지역 소식"]);
+  });
+
+  await t.test("News editors can import a link, review the draft, save its cover and change or remove its source", async (t) => {
+    const { Readable } = require("node:stream");
+    const { getAdminNewsForEdit } = require("@/lib/admin-news");
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const { default: NewsDetail } = require("@/app/(site)/news/[id]/page");
+    const sourceUrl = "https://paper.example/news/view?idxno=123";
+    const editor = { admin: { ...user, role: "CONTENT_ADMIN" } };
+    const png = await require("sharp")({ create: { width: 12, height: 12, channels: 3, background: "#123456" } }).png().toBuffer();
+    const request = t.mock.method(require("node:https"), "get", (url, options, respond) => {
+      const image = url === "https://paper.example/news/photo.png";
+      const body = image ? png : Buffer.from('<title>첸나이 뉴스</title><meta name="description" content="새 소식">' +
+        '<meta property="og:image" content="photo.png">');
+      respond(Object.assign(Readable.from([body]), {
+        statusCode: 200, headers: { "content-type": image ? "image/png" : "text/html; charset=utf-8" },
+      }));
+      return new (require("node:events").EventEmitter)();
+    });
+    await assert.rejects(sessions.run({}, () => admin.importNewsLink(sourceUrl)), /Unauthorized/);
+    await assert.rejects(sessions.run({ admin: { ...user, role: "EVENT_ADMIN" } },
+      () => admin.importNewsLink(sourceUrl)), /Unauthorized/);
+    assert.equal((await admin.importNewsLink("javascript:bad")).ok, false);
+    assert.equal(request.mock.callCount(), 0);
+    const draft = await sessions.run(editor, () => admin.importNewsLink(sourceUrl));
+    assert.equal(draft.ok, true);
+    assert.equal(draft.article.title, "첸나이 뉴스");
+    assert.equal(draft.article.content, "<p>새 소식</p>");
+    assert.match(draft.article.image, /^data:image\/webp;base64,/);
+    assert.equal(await prisma.news.count({ where: { sourceUrl } }), 0);
+    assert.equal(require("@/lib/s3").isS3Enabled(), false, "Use local media storage for tests");
+    const previous = process.env.UPLOAD_ROOT;
+    const root = mkdtempSync(join(tmpdir(), "ickoa-news-"));
+    process.env.UPLOAD_ROOT = root;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPLOAD_ROOT;
+      else process.env.UPLOAD_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    });
+    const input = { title: "제목 수정", content: draft.article.content, region: "Chennai", category: "한인회", sourceUrl };
+    const post = await sessions.run(editor, () => admin.createNews({ ...input, image: draft.article.image }));
+    t.after(() => prisma.news.deleteMany({ where: { id: post.id } }));
+    assert.match(post.image, /^\/uploads\/.+\.webp$/);
+    assert.equal(readFileSync(join(root, post.image)).toString("ascii", 8, 12), "WEBP");
+    assert.equal((await getAdminNewsForEdit(post.id, "news")).sourceUrl, sourceUrl);
+    const detail = async () => renderToStaticMarkup(await NewsDetail({ params: Promise.resolve({ id: post.id }) }));
+    const html = await detail();
+    assert.ok(html.includes('href="' + sourceUrl + '"'));
+    assert.match(html, /기사 원문 보기/);
+    await assert.rejects(admin.updateNews(post.id, { ...input, sourceUrl: "javascript:bad" }), /기사 링크/);
+    const changed = await admin.updateNews(post.id, { ...input, content: "", sourceUrl: "https://paper.example/new" });
+    assert.equal(changed.sourceUrl, "https://paper.example/new");
+    await admin.updateNews(post.id, { ...input, sourceUrl: "" });
+    assert.doesNotMatch(await detail(), /기사 원문 보기/);
+    await assert.rejects(admin.createNews({ ...input, sourceUrl: "", content: "" }), /내용/);
+  });
+
+  await t.test("Article dates order news before filtering and limiting across admin, public, API and home", async (t) => {
+    const { getAdminNews, getAdminNewsForEdit } = require("@/lib/admin-news");
+    const { getNews, getNewsList } = require("@/lib/data");
+    const { GET, POST } = require("@/app/api/news/route");
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const { default: NewsDetail } = require("@/app/(site)/news/[id]/page");
+    t.mock.method(cache, "revalidateTag", () => {});
+    const input = { category: "교민", region: "Chennai", title: "지역 뉴스", content: "소식" };
+    const url = "https://example.org/api/news";
+    const request = (newsDate) => new Request(url, { method: "POST", body: JSON.stringify({ ...input, newsDate }) });
+    const ids = [];
+    t.after(() => prisma.news.deleteMany({ where: { id: { in: ids } } }));
+    for (const newsDate of ["2026-11-10", "2026-12-15", "2024-02-29"]) {
+      const post = await admin.createNews({ ...input, newsDate });
+      ids.push(post.id);
+      assert.equal(noticeDateInput(post.createdAt), newsDate);
+    }
+    const response = await POST(request("2026-11-12"));
+    assert.equal(response.status, 201);
+    ids.push((await response.json()).id);
+    const order = (rows) => rows.map(({ id }) => id);
+    async function assertOrder(expected) {
+      assert.deepEqual(order(await getAdminNews("news")), expected);
+      assert.deepEqual(order(await getNewsList("news", "지역 뉴스")), expected);
+      assert.deepEqual(order(await getNews(2, "news")), expected.slice(0, 2));
+      assert.deepEqual(order(await (await GET(new Request(url))).json()), expected);
+    }
+    await assertOrder([ids[1], ids[3], ids[0], ids[2]]);
+    const moved = await admin.updateNews(ids[2], { ...input, newsDate: "2026-12-18" });
+    assert.equal(noticeDateInput((await getAdminNewsForEdit(moved.id, "news")).createdAt), "2026-12-18");
+    const detail = await NewsDetail({ params: Promise.resolve({ id: moved.id }) });
+    assert.match(renderToStaticMarkup(detail), /dateTime="2026-12-18"/i);
+    await assert.rejects(admin.updateNews(moved.id, { ...input, newsDate: "2026-02-29" }), /등록일/);
+    assert.equal((await POST(request("2026-02-29"))).status, 400);
+    const edited = await admin.updateNews(moved.id, { ...input, content: "본문만 변경" });
+    assert.deepEqual(edited.createdAt, moved.createdAt);
+    await assertOrder([ids[2], ids[1], ids[3], ids[0]]);
   });
 
   await t.test("Notice editor assigns its category and refreshes the public and admin lists", async (t) => {

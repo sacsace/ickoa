@@ -10,8 +10,10 @@ import { getMagazineCover } from "@/lib/magazine-cover";
 import { auth } from "@/lib/auth";
 import { editEvent, insertEvent, type EventPayload } from "@/lib/event-write";
 import { revalidateHome } from "@/lib/home-cache";
+import { importNewsArticle, storeNewsCover } from "@/lib/news-import";
+import { invalidNewsSource, newsSourceUrl, parseNewsSource } from "@/lib/news-source";
 import { newsSections, NOTICE_CATEGORY } from "@/lib/news-type";
-import { applyNoticeDate } from "@/lib/notice-date";
+import { applyNoticeDate as applyRegistrationDate } from "@/lib/notice-date";
 import { slugifyClub } from "@/lib/clubs";
 import { prisma } from "@/lib/prisma";
 import { resolveMapsUrlCoords } from "@/lib/google-maps-url";
@@ -43,22 +45,43 @@ type NewsInput = {
   content: string;
   region: string;
   image?: string;
-} & ({ type: "notice"; noticeDate?: string } | { type?: "news"; category: string });
+} & (
+  | { type: "notice"; noticeDate?: string }
+  | { type?: "news"; category: string; sourceUrl?: string; newsDate?: string }
+);
 
-function newsData(data: NewsInput, originalDate?: Date) {
+function registrationDate(data: NewsInput) {
+  return data.type === "notice" ? data.noticeDate : data.newsDate;
+}
+
+export async function importNewsLink(value: string) {
+  await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
+  const source = newsSourceUrl(value);
+  if (!source) return { ok: false as const, error: invalidNewsSource };
+  try {
+    return { ok: true as const, article: await importNewsArticle(source) };
+  } catch {
+    return { ok: false as const, error: "기사 정보를 가져오지 못했습니다. 링크를 확인하거나 제목을 직접 입력해 등록해 주세요." };
+  }
+}
+
+async function newsData(data: NewsInput, originalDate?: Date) {
   const title = data.title.trim();
   const content = data.content.trim();
-  if (!title || !content) throw new Error("제목과 내용을 입력해 주세요.");
+  const sourceUrl = data.type === "notice" || data.sourceUrl === undefined
+    ? undefined : parseNewsSource(data.sourceUrl);
+  if (!title || (!content && !sourceUrl)) throw new Error("제목과 내용을 입력해 주세요.");
+  const cover = newsCoverImage({ image: data.image, content });
+  const date = registrationDate(data);
 
   return {
     title,
     content,
+    sourceUrl,
     category: data.type === "notice" ? NOTICE_CATEGORY : data.category.trim() || "일반",
-    ...(data.type === "notice" && data.noticeDate !== undefined
-      ? { createdAt: applyNoticeDate(data.noticeDate, originalDate) }
-      : {}),
+    ...(date !== undefined ? { createdAt: applyRegistrationDate(date, originalDate) } : {}),
     region: data.region.trim() || "Chennai",
-    image: newsCoverImage({ image: data.image, content }) ?? null,
+    image: cover && data.type !== "notice" ? await storeNewsCover(cover) : cover ?? null,
   };
 }
 
@@ -75,17 +98,17 @@ function revalidateNews(id?: string) {
 
 export async function createNews(data: NewsInput) {
   const session = await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const news = await prisma.news.create({ data: { ...newsData(data), createdById: session.user.id } });
+  const news = await prisma.news.create({ data: { ...await newsData(data), createdById: session.user.id } });
   revalidateNews();
   return news;
 }
 
 export async function updateNews(id: string, data: NewsInput) {
   await requireAdmin(["SUPER_ADMIN", "CONTENT_ADMIN"]);
-  const original = data.type === "notice" && data.noticeDate !== undefined
+  const original = registrationDate(data) !== undefined
     ? await prisma.news.findUniqueOrThrow({ where: { id }, select: { createdAt: true } })
     : null;
-  const news = await prisma.news.update({ where: { id }, data: newsData(data, original?.createdAt) });
+  const news = await prisma.news.update({ where: { id }, data: await newsData(data, original?.createdAt) });
   revalidateNews(id);
   return news;
 }

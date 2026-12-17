@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteNews } from "@/actions/admin";
 import { newsSections, type NewsType } from "@/lib/news-type";
+import { formatNoticeDate as formatDate } from "@/lib/notice-date";
 
 type NewsItem = {
   id: string;
@@ -26,15 +27,6 @@ type NewsItem = {
   published: boolean;
   createdAt: Date;
 };
-
-function formatDate(date: Date) {
-  return new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(date));
-}
 
 export function AdminNewsList({ type, news }: { type: NewsType; news: NewsItem[] }) {
   const { href, label } = newsSections[type];
@@ -95,7 +87,7 @@ export function AdminNewsList({ type, news }: { type: NewsType; news: NewsItem[]
                 지역
               </th>
               <th aria-sort="descending" className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">
-                등록일{isNotice && <span aria-hidden="true"> ↓</span>}
+                {isNotice ? "등록일" : "기사 날짜"}<span aria-hidden="true"> ↓</span>
               </th>
               <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">
                 관리

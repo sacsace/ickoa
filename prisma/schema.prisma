@@ -98,6 +98,7 @@ model News {
   category  String
   region    String
   image     String?
+  sourceUrl String?
   published Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

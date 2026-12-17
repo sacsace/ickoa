@@ -61,7 +61,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
             {!isNotice && <span>분류</span>}
             <span className="text-left">제목</span>
             <span>지역</span>
-            <span>등록일</span>
+            <span>{isNotice ? "등록일" : "기사 날짜 ↓"}</span>
           </div>
           {items.length === 0 ? (
             <p className="border-b border-border py-12 text-center text-sm text-muted-foreground">
