@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { useAdminSuccessToast } from "@/components/admin/admin-layout-client";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
@@ -43,6 +44,7 @@ export function AdminGalleryDetail({
   categories?: CategoryOption[];
 }) {
   const router = useRouter();
+  const notifySuccess = useAdminSuccessToast();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
@@ -85,7 +87,8 @@ export function AdminGalleryDetail({
     startTransition(async () => {
       try {
         await updateGalleryAlbum(album.id, meta);
-        router.refresh();
+        notifySuccess("앨범 정보가 저장되었습니다.");
+        router.replace("/admin/gallery");
       } catch (err) {
         setMetaError(err instanceof Error ? err.message : "앨범 정보 저장 실패");
       }
@@ -229,7 +232,7 @@ export function AdminGalleryDetail({
             />
           </div>
         </div>
-        {metaError && <p className="mt-2 text-sm text-red-600">{metaError}</p>}
+        {metaError && <p role="alert" className="mt-2 text-sm text-red-600">{metaError}</p>}
         <div className="mt-3">
           <Button type="button" size="sm" disabled={isPending || !meta.title.trim() || !meta.albumDate} onClick={handleSaveMeta}>
             {isPending ? "저장 중..." : "정보 저장"}
