@@ -65,16 +65,16 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
         }
       />
       <AdminTableShell>
-        <table className="w-full min-w-[600px] border-collapse text-sm">
+        <table className="w-full min-w-[680px] table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50">
-              <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">번호</th>
+              <th className="w-14 px-3 py-2.5 text-center font-medium text-muted-foreground">번호</th>
               <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">제목</th>
-              <th className="w-32 px-3 py-2.5 text-center font-medium text-muted-foreground">슬러그</th>
+              <th className="px-3 py-2.5 text-left font-medium text-muted-foreground">슬러그</th>
               <th aria-sort="descending" className="w-32 px-3 py-2.5 text-center font-medium text-muted-foreground">앨범 날짜 ↓</th>
-              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">파일</th>
-              <th className="w-20 px-3 py-2.5 text-center font-medium text-muted-foreground">상태</th>
-                  <th className="w-28 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
+              <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">파일</th>
+              <th className="w-16 px-3 py-2.5 text-center font-medium text-muted-foreground">상태</th>
+              <th className="w-24 px-3 py-2.5 text-center font-medium text-muted-foreground">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -91,9 +91,11 @@ export function AdminGalleryList({ albums }: { albums: AlbumItem[] }) {
                     )}
                   </td>
                   <td className="px-3 py-3">
-                    <Link href={`/admin/gallery/${item.id}`} className="font-medium hover:text-brand hover:underline">{item.title}</Link>
+                    <Link href={`/admin/gallery/${item.id}`} title={item.title} className="block truncate font-medium hover:text-brand hover:underline">
+                      {item.title}
+                    </Link>
                   </td>
-                  <td className="px-3 py-3 text-center text-muted-foreground">{item.slug}</td>
+                  <td className="truncate px-3 py-3 text-left text-muted-foreground" title={item.slug}>{item.slug}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-center text-muted-foreground">{item.albumDate.toISOString().slice(0, 10)}</td>
                   <td className="px-3 py-3 text-center text-muted-foreground">{photoCount}</td>
                   <td className="px-3 py-3 text-center text-muted-foreground">{item.published ? "공개" : "비공개"}</td>
