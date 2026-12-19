@@ -54,11 +54,11 @@ function AlbumTile({ album, locale, span, eager }: {
           sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) calc(50vw - 2rem), 600px"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-        <div className="absolute inset-0 flex flex-col justify-end p-5 md:p-6">
+        <div className="relative flex h-full flex-col justify-end p-5 md:p-6">
           <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase">
             {categoryLabels[locale][album.category]}
           </p>
-          <h3 className="mt-2 font-display text-lg font-semibold text-white md:text-xl">
+          <h3 className="mt-2 max-w-full self-start bg-[color:var(--ickoa-ink)]/85 px-2.5 py-1 font-display text-lg font-semibold text-white [overflow-wrap:anywhere] md:text-xl">
             <OwnEntry mine={!!album.mine} />{title}
           </h3>
           <p className="mt-1 flex items-center gap-1 text-xs text-white/70">

@@ -44,9 +44,8 @@ export function AdminGalleryForm({ categories, today }: { categories: CategoryOp
       try {
         await appendGalleryMedia(fd, photos, setProgress);
         setProgress("등록 중…");
-        const album = await createGalleryAlbum(fd);
-        router.push(`/admin/gallery/${album.id}`);
-        router.refresh();
+        await createGalleryAlbum(fd);
+        router.replace("/admin/gallery");
       } catch (err) {
         setError(err instanceof Error ? err.message : "등록 실패");
       } finally {
