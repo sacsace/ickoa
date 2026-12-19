@@ -12,6 +12,27 @@ const require = createRequire(import.meta.url);
 const { eventDateInput, parseEventDate } = require("@/lib/event-time");
 const { applyNoticeDate, noticeDateInput } = require("@/lib/notice-date");
 
+test("Album title translation preserves years, avoids translating English and rejects incomplete results", async () => {
+  const { translateAlbumTitle } = require("@/lib/album-translation");
+  const { isSafeGallerySlug, slugifyGallery } = require("@/lib/gallery-slug");
+  const translated = await translateAlbumTitle("2016년 한글학교 졸업과 입학", async (text) => {
+    assert.equal(text, "졸업식 및 입학식");
+    return "Graduation and Entrance Ceremony";
+  });
+  assert.equal(translated, "2016 Korean Language School Graduation and Entrance Ceremonies");
+  assert.equal(await translateAlbumTitle("2026년 3월 사진전", async (text) => {
+    assert.equal(text, "사진전");
+    return "Photo Exhibition";
+  }), "March 2026 Photo Exhibition");
+  assert.equal(await translateAlbumTitle("2025년 12월 7일 첸나이한인회 송년회", async (text) => {
+    assert.equal(text, "송년회");
+    return "Year-End Party";
+  }), "December 7, 2025 Korean Association in Chennai Year-End Party");
+  assert.equal(await translateAlbumTitle("  Chennai 2026  ", assert.fail), "Chennai 2026");
+  await assert.rejects(translateAlbumTitle("사진전", async () => "사진전"));
+  assert.ok(isSafeGallerySlug(slugifyGallery("a".repeat(59) + " community event")));
+});
+
 test("News metadata prefers sharing tags and escapes the excerpt for the editor", () => {
   const { articleMetadata } = require("@/lib/news-import");
   const article = articleMetadata(
@@ -1157,6 +1178,18 @@ test("PostgreSQL regressions", { skip: !testUrl && "Set TEST_DATABASE_URL for a 
     assert.match((await change({ maxAttendees: 1 })).error, /2명/);
     assert.match((await admin.updateEvent(id, open)).error, /2명/);
     assert.equal((await prisma.event.findUniqueOrThrow({ where: { id } })).maxAttendees, 2);
+  });
+
+  await t.test("Album translation requires an editor and a valid title", async () => {
+    const { POST } = require("@/app/api/admin/gallery/translate/route");
+    const request = (title) => POST(new Request("http://localhost/api/admin/gallery/translate", {
+      method: "POST", body: JSON.stringify({ title }),
+    }));
+    assert.equal((await sessions.run({}, () => request("사진전"))).status, 401);
+    assert.equal((await sessions.run({ site: { ...user, role: "MEMBER" } }, () => request("사진전"))).status, 401);
+    for (const value of [" ", null, 12, "가".repeat(301)]) assert.equal((await request(value)).status, 400);
+    const response = await sessions.run({ admin: { ...user, role: "CONTENT_ADMIN" } }, () => request("Chennai"));
+    assert.deepEqual(await response.json(), { titleEn: "Chennai" });
   });
 
   await t.test("Gallery creates a multi-photo album in order, reuses the first cover and appends more images", async (t) => {

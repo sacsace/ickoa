@@ -12,7 +12,8 @@ export function slugifyGallery(input: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/-$/, "");
   return ascii || `album-${Date.now().toString(36)}`;
 }
 

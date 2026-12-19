@@ -8,6 +8,7 @@ import { useAdminSuccessToast } from "@/components/admin/admin-layout-client";
 import { AdminConfirmDialog } from "@/components/admin/admin-confirm-dialog";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
+import { GalleryTitleFields, useAlbumTranslation } from "@/components/admin/gallery-title-fields";
 import { Button } from "@/components/ui/button";
 import { galleryAlbumPathId } from "@/lib/gallery-slug";
 import { appendGalleryMedia } from "@/lib/send-gallery-media";
@@ -56,12 +57,12 @@ export function AdminGalleryDetail({
   const [meta, setMeta] = useState({
     title: album.title,
     albumDate: album.albumDate.toISOString().slice(0, 10),
-    titleEn: album.titleEn,
     slug: album.slug,
     description: album.description,
     descriptionEn: album.descriptionEn,
     category: album.category,
   });
+  const translation = useAlbumTranslation(meta.title, album);
 
   const albumMetaKey = JSON.stringify([
     album.id, album.title, album.titleEn, album.slug, album.description, album.descriptionEn, album.category, album.albumDate,
@@ -72,7 +73,6 @@ export function AdminGalleryDetail({
     setMeta({
       title: album.title,
       albumDate: album.albumDate.toISOString().slice(0, 10),
-      titleEn: album.titleEn,
       slug: album.slug,
       description: album.description,
       descriptionEn: album.descriptionEn,
@@ -86,7 +86,7 @@ export function AdminGalleryDetail({
     setMetaError(null);
     startTransition(async () => {
       try {
-        await updateGalleryAlbum(album.id, meta);
+        await updateGalleryAlbum(album.id, { ...meta, titleEn: translation.titleEn });
         notifySuccess("앨범 정보가 저장되었습니다.");
         router.replace("/admin/gallery");
       } catch (err) {
@@ -159,22 +159,12 @@ export function AdminGalleryDetail({
       <div className="mb-6 border border-border p-4">
         <h3 className="mb-3 text-sm font-medium">앨범 정보</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">제목 (한국어) *</label>
-            <input
-              value={meta.title}
-              onChange={(e) => setMeta({ ...meta, title: e.target.value })}
-              className="h-10 w-full border border-border bg-background px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Title (English)</label>
-            <input
-              value={meta.titleEn}
-              onChange={(e) => setMeta({ ...meta, titleEn: e.target.value })}
-              className="h-10 w-full border border-border bg-background px-3 text-sm"
-            />
-          </div>
+          <GalleryTitleFields
+            title={meta.title}
+            onChange={(title) => setMeta({ ...meta, title })}
+            translation={translation}
+            editing
+          />
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">슬러그 (영문·숫자·하이픈)</label>
             <input
@@ -234,7 +224,7 @@ export function AdminGalleryDetail({
         </div>
         {metaError && <p role="alert" className="mt-2 text-sm text-red-600">{metaError}</p>}
         <div className="mt-3">
-          <Button type="button" size="sm" disabled={isPending || !meta.title.trim() || !meta.albumDate} onClick={handleSaveMeta}>
+          <Button type="button" size="sm" disabled={isPending || translation.pending || !meta.title.trim() || !meta.albumDate} onClick={handleSaveMeta}>
             {isPending ? "저장 중..." : "정보 저장"}
           </Button>
         </div>

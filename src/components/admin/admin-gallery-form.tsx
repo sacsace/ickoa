@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminBackLink } from "@/components/admin/admin-board-ui";
 import { GalleryImagePicker } from "@/components/admin/gallery-image-picker";
+import { GalleryTitleFields, useAlbumTranslation } from "@/components/admin/gallery-title-fields";
 import { Button } from "@/components/ui/button";
 import { createGalleryAlbum } from "@/actions/admin";
 import { appendGalleryMedia } from "@/lib/send-gallery-media";
@@ -18,17 +19,18 @@ export function AdminGalleryForm({ categories, today }: { categories: CategoryOp
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
-    titleEn: "",
     albumDate: today,
     slug: "",
     category: categories[0]?.slug ?? "ickoa",
     coverUrl: "",
   });
+  const translation = useAlbumTranslation(form.title);
   const [photos, setPhotos] = useState<File[]>([]);
   const [progress, setProgress] = useState("");
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (translation.pending) return;
     setError(null);
     if (categories.length === 0) {
       setError("갤러리 카테고리를 먼저 등록해 주세요.");
@@ -36,6 +38,7 @@ export function AdminGalleryForm({ categories, today }: { categories: CategoryOp
     }
     const fd = new FormData();
     Object.entries(form).forEach(([k, v]) => fd.set(k, v));
+    fd.set("titleEn", translation.titleEn);
     if (!photos.length && !form.coverUrl.trim()) {
       setError("사진이나 동영상을 추가하거나 표지 URL을 입력해 주세요.");
       return;
@@ -60,23 +63,11 @@ export function AdminGalleryForm({ categories, today }: { categories: CategoryOp
       <AdminBackLink href="/admin/gallery" />
       <form onSubmit={handleCreate} className="space-y-4 border border-border p-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">앨범 제목 (한국어) *</label>
-            <input
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="h-11 w-full border border-border bg-background px-4 text-sm"
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">Album title (English)</label>
-            <input
-              value={form.titleEn}
-              onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
-              className="h-11 w-full border border-border bg-background px-4 text-sm"
-            />
-          </div>
+          <GalleryTitleFields
+            title={form.title}
+            onChange={(title) => setForm({ ...form, title })}
+            translation={translation}
+          />
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">
               슬러그 (영문·숫자·하이픈만, 비우면 제목에서 자동 생성)
@@ -140,7 +131,7 @@ export function AdminGalleryForm({ categories, today }: { categories: CategoryOp
         </div>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2">
-          <Button type="submit" size="sm" disabled={isPending || categories.length === 0}>
+          <Button type="submit" size="sm" disabled={isPending || translation.pending || categories.length === 0}>
             {isPending ? progress || "등록 중…" : "등록"}
           </Button>
           <Link href="/admin/gallery">

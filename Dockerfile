@@ -6,6 +6,10 @@ RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /v
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 RUN npm ci
+# Cache the Korean-English model in the image. The server can retry on first use.
+COPY src/lib/album-translation.ts ./src/lib/
+RUN node --import tsx -e "require('./src/lib/album-translation.ts').prepareAlbumTranslator()" \
+  || echo "Album translation model will be downloaded on first use"
 
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
